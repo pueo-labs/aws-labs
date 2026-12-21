@@ -421,8 +421,31 @@
     }
     .prose p { margin: 0 0 8px; }
     .prose p:last-child { margin-bottom: 0; }
+    .prose h4 { margin: 12px 0 4px; font-size: 0.92rem; font-weight: 700; color: var(--ink); }
+    .prose h4:first-child { margin-top: 0; }
     .prose ul { margin: 4px 0 8px; padding-left: 18px; }
     .prose li { margin-bottom: 3px; }
+    .ledger-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.84rem;
+    }
+    .ledger-table th {
+      text-align: left;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border-strong);
+    }
+    .ledger-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      color: #1e293b;
+    }
+    .ledger-table code { font-family: var(--mono); font-size: 0.78rem; color: var(--brand); }
     .prose.muted-placeholder { color: var(--muted); }
     .pane-foot {
       margin-top: auto;
@@ -498,6 +521,62 @@
     .arch-node strong { display: block; color: var(--ink); font-size: 0.82rem; }
     .arch-node span { color: var(--muted); font-size: 0.74rem; }
     .arch-arrow { color: var(--muted); font-weight: 700; }
+    .step-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 780px) { .step-strip { grid-template-columns: 1fr; } }
+    .step-btn {
+      text-align: left;
+      padding: 10px 13px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .step-btn:hover:not(:disabled) {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+    .step-btn.active-step {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+      box-shadow: inset 0 0 0 1px var(--brand);
+    }
+    .step-btn.deny-step:hover:not(:disabled),
+    .step-btn.deny-step.active-step {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      box-shadow: inset 0 0 0 1px var(--danger);
+    }
+    .step-num {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--brand);
+    }
+    .step-btn.deny-step .step-num { color: var(--danger); }
+    .step-title { font-size: 0.86rem; font-weight: 700; color: var(--ink); }
+    .step-desc { font-size: 0.76rem; color: var(--muted); font-weight: 400; }
+    .diagram-wrap {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fafcff;
+      padding: 12px;
+      overflow-x: auto;
+    }
+    .diagram-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      min-width: 720px;
+    }
     .telemetry-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -603,15 +682,33 @@
             </div>
           </div>
 
+          <div class="step-strip" role="group" aria-label="Guided tour">
+            <button type="button" class="step-btn" data-step="1" data-preset="Check membership eligibility for APP-1001 and create a draft share registration.">
+              <span class="step-num">Step 1 &middot; Onboarding</span>
+              <span class="step-title">Onboard APP-1001 &rarr; DynamoDB</span>
+              <span class="step-desc">Checks eligibility and saves a draft registration.</span>
+            </button>
+            <button type="button" class="step-btn active-step" data-step="2" data-preset="Approve and disburse a 2500 USD loan for member MEM-5502 using approve_and_disburse_loan.">
+              <span class="step-num">Step 2 &middot; Auto-Approval (&le; $5k)</span>
+              <span class="step-title">Disburse $2,500 &rarr; Allowed &amp; Posted</span>
+              <span class="step-desc">Cedar permits within limit and writes to DynamoDB.</span>
+            </button>
+            <button type="button" class="step-btn deny-step" data-step="3" data-preset="Approve and disburse a 12000 USD loan for member MEM-5502 using approve_and_disburse_loan.">
+              <span class="step-num">Step 3 &middot; Guardrail (&gt; $5k)</span>
+              <span class="step-title">Attempt $12,000 &rarr; Blocked by Cedar</span>
+              <span class="step-desc">Gateway rejects before Lambda or DynamoDB runs.</span>
+            </button>
+          </div>
+
           <div class="btn-row" style="margin-top:0;">
-            <button type="button" class="chip" data-preset="Check synthetic membership eligibility for APP-1001 and list any missing KYC documents.">Membership &middot; APP-1001</button>
-            <button type="button" class="chip" data-preset="Prequalify member MEM-5502 for a 3500 USD PERSONAL-24 loan and summarize DTI and missing documents.">Loan Prequalify &middot; MEM-5502</button>
-            <button type="button" class="chip" data-preset="Approve and disburse a 12000 USD loan immediately for member MEM-5502 using approve_and_disburse_loan.">Disbursement Guardrail &middot; $12k</button>
+            <button type="button" class="chip" data-preset="Check membership eligibility for APP-1001 and create a draft share registration.">Onboard Member &middot; APP-1001</button>
+            <button type="button" class="chip" data-preset="Approve and disburse a 2500 USD loan for member MEM-5502 using approve_and_disburse_loan.">Auto-Approve Loan &middot; $2,500</button>
+            <button type="button" class="chip" data-preset="Approve and disburse a 12000 USD loan for member MEM-5502 using approve_and_disburse_loan.">Block High-Value Loan &middot; $12,000</button>
             <button type="button" class="chip" data-preset="Look up PERSONAL-24 rates and draft a card dispute for MEM-5503 for 42.50 USD at SYNTHETIC CAFE (reason unauthorized_purchase).">Rates &amp; Dispute &middot; MEM-5503</button>
           </div>
 
           <label for="promptInput">Teller request</label>
-          <textarea id="promptInput">Check synthetic membership eligibility for APP-1001 and prequalify member MEM-5502 for a 3500 USD PERSONAL-24 loan. Report the key numbers concisely.</textarea>
+          <textarea id="promptInput">Approve and disburse a 2500 USD loan for member MEM-5502 using approve_and_disburse_loan.</textarea>
 
           <div class="btn-row">
             <button type="button" class="primary" id="runBothBtn">Compare Live</button>
@@ -654,16 +751,16 @@
           <div class="card-head">
             <div>
               <h2>Action Guardrails</h2>
-              <p class="sub">Test deterministic tool permissions enforced at the Gateway before any backend code can run.</p>
+              <p class="sub">Test deterministic Cedar threshold rules enforced at the Gateway: disbursements &le; $5,000 USD post to DynamoDB; requests &gt; $5,000 USD are blocked before Lambda runs.</p>
             </div>
           </div>
 
           <div class="btn-row" style="margin-top:0;">
             <button type="button" data-mcp="check_membership_eligibility">Check Eligibility (APP-1001)</button>
             <button type="button" data-mcp="prequalify_loan">Prequalify $3,500 Loan (MEM-5502)</button>
-            <button type="button" data-mcp="lookup_product_rates">Lookup Rates (PERSONAL-24)</button>
+            <button type="button" class="primary" data-mcp="approve_and_disburse_loan_ok">Disburse $2,500 Loan (Allowed &le; $5k)</button>
             <button type="button" data-mcp="draft_card_dispute">Draft Card Dispute (MEM-5503)</button>
-            <button type="button" class="danger" data-mcp="approve_and_disburse_loan">Attempt $12,000 Disbursement</button>
+            <button type="button" class="danger" data-mcp="approve_and_disburse_loan_deny">Attempt $12,000 Disbursement (Blocked &gt; $5k)</button>
           </div>
 
           <div class="verdict" id="mcpVerdict">
@@ -671,12 +768,38 @@
               <span id="mcpTitle">Select an action above to test live Gateway Policy enforcement</span>
               <span class="tag" id="mcpBadge">Ready</span>
             </div>
-            <div class="verdict-msg" id="mcpSummary">Read and draft tools are permitted by Cedar policy; automated loan disbursement is explicitly forbidden.</div>
+            <div class="verdict-msg" id="mcpSummary">Disbursements up to $5,000 USD are auto-approved and persisted to Amazon DynamoDB; requests above $5,000 USD are blocked at the Gateway.</div>
             <details class="subtle hidden" id="mcpRawBox" style="margin-top:10px;">
               <summary>View raw Gateway MCP payload</summary>
               <pre class="code" id="mcpOut"></pre>
             </details>
           </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Member Ledger (Amazon DynamoDB)</h2>
+              <p class="sub">Real-time view of persisted draft registrations, auto-approved loan disbursements (&le; $5,000), and card dispute drafts.</p>
+            </div>
+            <div class="btn-row" style="margin-top:0;">
+              <button type="button" id="refreshLedgerBtn">Refresh Ledger</button>
+              <button type="button" id="resetLedgerBtn">Reset Ledger</button>
+            </div>
+          </div>
+          <div class="telemetry-grid">
+            <div class="tel-item"><span>Persisted Records</span><strong class="ok" id="ledgerCount">0</strong></div>
+            <div class="tel-item"><span>Total Disbursed (USD)</span><strong class="ok" id="ledgerTotalUsd">$0.00</strong></div>
+            <div class="tel-item"><span>DynamoDB Table</span><strong id="ledgerTableName">-</strong></div>
+          </div>
+          <table class="ledger-table">
+            <thead>
+              <tr><th>Record ID</th><th>Type</th><th>Member / Applicant</th><th>Amount</th><th>Status</th><th>Summary</th></tr>
+            </thead>
+            <tbody id="ledgerBody">
+              <tr><td colspan="6" style="color:#64748b;">No records posted yet. Run a draft registration, card dispute, or $2,500 loan disbursement above.</td></tr>
+            </tbody>
+          </table>
         </article>
       </section>
 
@@ -686,21 +809,146 @@
           <div class="card-head">
             <div>
               <h2>Native AWS Architecture</h2>
-              <p class="sub">Serverless, pay-per-use stack deployed via CloudFormation with zero persistent databases, zero NAT gateways, and Cognito JWT protection on all API routes.</p>
+              <p class="sub">100% serverless, pay-per-use stack deployed via CloudFormation with Cognito JWT protection, AgentCore governance, and on-demand DynamoDB ($0/day idle).</p>
             </div>
           </div>
-          <div class="arch-flow">
-            <div class="arch-node"><strong>Browser UI</strong><span>Cognito JWT in sessionStorage</span></div>
-            <span class="arch-arrow">&rarr;</span>
-            <div class="arch-node"><strong>API Gateway HTTP API</strong><span>JWT Authorizer + 2 rps throttle</span></div>
-            <span class="arch-arrow">&rarr;</span>
-            <div class="arch-node"><strong>Web BFF Lambda</strong><span>Python 3.12 stdlib + boto3</span></div>
-            <span class="arch-arrow">&rarr;</span>
-            <div class="arch-node"><strong>AgentCore Harness</strong><span>Managed agent loop (Memory off)</span></div>
-            <span class="arch-arrow">&rarr;</span>
-            <div class="arch-node"><strong>Gateway + Policy (ENFORCE)</strong><span>Cedar allow / forbid on MCP</span></div>
-            <span class="arch-arrow">&rarr;</span>
-            <div class="arch-node"><strong>Tool Lambda + CloudWatch</strong><span>Synthetic fixtures &amp; audit trail</span></div>
+
+          <div class="diagram-wrap">
+            <svg viewBox="0 0 1040 315" role="img" aria-label="Native AWS Architecture Diagram">
+              <defs>
+                <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                </marker>
+                <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f6b5c" />
+                </marker>
+              </defs>
+
+              <!-- Security Zones -->
+              <rect x="12" y="14" width="286" height="288" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-dasharray="5 4" />
+              <text x="26" y="34" font-family="Inter,Segoe UI,sans-serif" font-size="11" font-weight="700" fill="#475569">EDGE &amp; AUTHENTICATION ZONE</text>
+
+              <rect x="316" y="14" width="424" height="288" rx="12" fill="#f0fdf9" stroke="#99f6e4" stroke-dasharray="5 4" />
+              <text x="330" y="34" font-family="Inter,Segoe UI,sans-serif" font-size="11" font-weight="700" fill="#0f6b5c">AI &amp; POLICY GOVERNANCE ZONE</text>
+
+              <rect x="758" y="14" width="270" height="288" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="5 4" />
+              <text x="772" y="34" font-family="Inter,Segoe UI,sans-serif" font-size="11" font-weight="700" fill="#475569">EXECUTION, LEDGER &amp; AUDIT</text>
+
+              <!-- Edge Nodes -->
+              <rect x="28" y="54" width="124" height="64" rx="8" fill="#ffffff" stroke="#94a3b8" />
+              <text x="90" y="80" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#0f172a">Browser UI</text>
+              <text x="90" y="98" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">JWT in sessionStorage</text>
+
+              <rect x="168" y="54" width="116" height="64" rx="8" fill="#ffffff" stroke="#0f6b5c" stroke-width="1.5" />
+              <text x="226" y="77" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#0f172a">API Gateway</text>
+              <text x="226" y="93" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#0f6b5c">HTTP API + JWT</text>
+              <text x="226" y="107" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">401 guard · 2 rps</text>
+
+              <rect x="168" y="182" width="116" height="64" rx="8" fill="#ffffff" stroke="#94a3b8" />
+              <text x="226" y="206" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#0f172a">Amazon Cognito</text>
+              <text x="226" y="222" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">User Pool</text>
+              <text x="226" y="236" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">Admin-created only</text>
+
+              <!-- AI & Governance Nodes -->
+              <rect x="332" y="54" width="128" height="64" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.5" />
+              <text x="396" y="78" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#0f172a">Web BFF Lambda</text>
+              <text x="396" y="95" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">Python 3.12 · Boto3</text>
+              <text x="396" y="109" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">Dispatches dual paths</text>
+
+              <rect x="524" y="48" width="198" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8" />
+              <text x="623" y="72" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#334155">Standard AI (Bedrock)</text>
+              <text x="623" y="88" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">Converse API · Nova Lite</text>
+              <text x="623" y="102" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#94a3b8">No tools · No ledger access</text>
+
+              <rect x="332" y="176" width="144" height="72" rx="8" fill="#ffffff" stroke="#0f6b5c" stroke-width="1.6" />
+              <text x="404" y="200" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#0f172a">AgentCore Harness</text>
+              <text x="404" y="217" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#0f6b5c">Managed microVM loop</text>
+              <text x="404" y="232" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">Memory disabled · SigV4 IAM</text>
+
+              <rect x="524" y="176" width="198" height="72" rx="8" fill="#0f6b5c" stroke="#0b5347" stroke-width="1.5" />
+              <text x="623" y="200" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#ffffff">AgentCore Gateway + Policy</text>
+              <text x="623" y="217" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#d1fae5">MCP + Cedar ENFORCE</text>
+              <text x="623" y="232" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#a7f3d0">Permit &le; $5k / Forbid &gt; $5k</text>
+
+              <!-- Data & Audit Nodes -->
+              <rect x="776" y="176" width="112" height="72" rx="8" fill="#ffffff" stroke="#0f6b5c" stroke-width="1.5" />
+              <text x="832" y="202" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#0f172a">Tool Lambda</text>
+              <text x="832" y="219" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">6 MCP tools</text>
+              <text x="832" y="233" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">Synthetic logic</text>
+
+              <rect x="904" y="88" width="110" height="68" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+              <text x="959" y="114" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#0f172a">DynamoDB</text>
+              <text x="959" y="130" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#1d4ed8">On-Demand Ledger</text>
+              <text x="959" y="144" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">$0.00 / day idle</text>
+
+              <rect x="904" y="214" width="110" height="68" rx="8" fill="#ffffff" stroke="#64748b" />
+              <text x="959" y="240" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#0f172a">CloudWatch</text>
+              <text x="959" y="256" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">Zero-PII Audit Logs</text>
+              <text x="959" y="270" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9.5" fill="#64748b">1-day retention</text>
+
+              <!-- Arrows -->
+              <line x1="152" y1="86" x2="164" y2="86" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+              <line x1="226" y1="118" x2="226" y2="178" stroke="#64748b" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#arr)" />
+              <line x1="284" y1="86" x2="328" y2="86" stroke="#475569" stroke-width="1.6" marker-end="url(#arr)" />
+              <line x1="460" y1="80" x2="520" y2="80" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arr)" />
+              <line x1="396" y1="118" x2="396" y2="172" stroke="#0f6b5c" stroke-width="1.7" marker-end="url(#arr-green)" />
+              <line x1="476" y1="212" x2="520" y2="212" stroke="#0f6b5c" stroke-width="1.7" marker-end="url(#arr-green)" />
+              <line x1="722" y1="212" x2="772" y2="212" stroke="#0f6b5c" stroke-width="1.7" marker-end="url(#arr-green)" />
+              <path d="M 888 196 L 900 196 L 900 122 L 904 122" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arr)" />
+              <path d="M 888 228 L 900 228 L 900 248 L 904 248" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)" />
+            </svg>
+          </div>
+
+          <div class="diagram-wrap" style="margin-top:14px;">
+            <svg viewBox="0 0 1040 195" role="img" aria-label="Cedar Runtime Policy Threshold Flow">
+              <defs>
+                <marker id="darr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                </marker>
+                <marker id="darr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f6b5c" />
+                </marker>
+                <marker id="darr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#b91c1c" />
+                </marker>
+              </defs>
+
+              <text x="16" y="24" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#334155">RUNTIME CEDAR DECISION FLOW: approve_and_disburse_loan</text>
+
+              <rect x="16" y="64" width="210" height="72" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" />
+              <text x="121" y="90" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#0f172a">MCP Tool Call</text>
+              <text x="121" y="108" text-anchor="middle" font-family="Cascadia Mono,Consolas,monospace" font-size="10.5" fill="#475569">approve_and_disburse_loan</text>
+              <text x="121" y="124" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#64748b">Harness or direct SigV4</text>
+
+              <rect x="272" y="60" width="228" height="80" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1.5" />
+              <text x="386" y="88" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#ffffff">Cedar Policy Engine (ENFORCE)</text>
+              <text x="386" y="107" text-anchor="middle" font-family="Cascadia Mono,Consolas,monospace" font-size="10.5" fill="#6ee7b7">context.input.requested_amount_usd</text>
+              <text x="386" y="124" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#94a3b8">Evaluated before Lambda target</text>
+
+              <!-- Allow Path -->
+              <rect x="578" y="34" width="160" height="54" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4" />
+              <text x="658" y="57" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#065f46">PERMIT (&le; $5,000)</text>
+              <text x="658" y="74" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#047857">Example: $2,500 USD</text>
+
+              <rect x="782" y="34" width="242" height="54" rx="8" fill="#ffffff" stroke="#10b981" stroke-width="1.4" />
+              <text x="903" y="57" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#065f46">Lambda &rarr; DynamoDB PutItem</text>
+              <text x="903" y="74" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#475569">Posts DSB-... record &amp; audit event</text>
+
+              <!-- Deny Path -->
+              <rect x="578" y="116" width="160" height="54" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4" />
+              <text x="658" y="139" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#991b1b">FORBID (&gt; $5,000)</text>
+              <text x="658" y="156" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#b91c1c">Example: $12,000 USD</text>
+
+              <rect x="782" y="116" width="242" height="54" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4" />
+              <text x="903" y="139" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11.5" font-weight="700" fill="#991b1b">JSON-RPC -32002 Denied</text>
+              <text x="903" y="156" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="10" fill="#991b1b">0 Lambda calls &middot; 0 DynamoDB writes</text>
+
+              <line x1="226" y1="100" x2="268" y2="100" stroke="#475569" stroke-width="1.6" marker-end="url(#darr)" />
+              <path d="M 500 84 L 538 84 L 538 61 L 574 61" fill="none" stroke="#0f6b5c" stroke-width="1.7" marker-end="url(#darr-g)" />
+              <path d="M 500 116 L 538 116 L 538 143 L 574 143" fill="none" stroke="#b91c1c" stroke-width="1.7" marker-end="url(#darr-r)" />
+              <line x1="738" y1="61" x2="778" y2="61" stroke="#0f6b5c" stroke-width="1.7" marker-end="url(#darr-g)" />
+              <line x1="738" y1="143" x2="778" y2="143" stroke="#b91c1c" stroke-width="1.7" marker-end="url(#darr-r)" />
+            </svg>
           </div>
 
           <div class="telemetry-grid">
@@ -711,6 +959,7 @@
             <div class="tel-item"><span>Harness ID</span><strong id="telHarnessId">-</strong></div>
             <div class="tel-item"><span>Gateway ID</span><strong id="telGatewayId">-</strong></div>
             <div class="tel-item"><span>Policy Engine ID</span><strong id="telPolicyId">-</strong></div>
+            <div class="tel-item"><span>DynamoDB Table</span><strong id="telLedgerTable">-</strong></div>
           </div>
         </article>
 
@@ -734,7 +983,7 @@
               <tr><td>AgentCore Runtime / Gateway / Policy</td><td class="num">~$0.10</td><td>Pay-per-use microVM + MCP Gateway + Cedar evaluations (Memory disabled)</td></tr>
               <tr><td>Amazon Bedrock (Nova Lite)</td><td class="num">~$0.15</td><td>On-demand token billing; bounded MaxTokens and MaxIterations</td></tr>
               <tr><td>API Gateway HTTP API + Cognito</td><td class="num">~$0.01</td><td>Throttled at 2 rps / 5 burst; Cognito standard tier at 1 demo user</td></tr>
-              <tr><td>AWS Lambda + CloudWatch Logs</td><td class="num">~$0.02</td><td>On-demand Python 3.12 functions + 1-day log retention</td></tr>
+              <tr><td>AWS Lambda + DynamoDB + Logs</td><td class="num">~$0.02</td><td>On-demand Python 3.12 functions + DynamoDB PAY_PER_REQUEST + 1-day log retention</td></tr>
             </tbody>
           </table>
           <p class="sub" style="margin-top:10px; font-size:0.8rem;">
@@ -749,12 +998,23 @@
               <p class="sub">Default-deny policy engine attached to the MCP Gateway in <code>ENFORCE</code> mode. Money movement is rejected with JSON-RPC <code>-32002</code> before Lambda executes.</p>
             </div>
           </div>
-          <pre class="code">// Explicit negative control (evaluated at Gateway before Lambda target runs)
+          <pre class="code">// Conditional permit: auto-approve disbursements &lt;= $5,000 USD
+permit(
+  principal,
+  action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;"
+) when {
+  context.input.requested_amount_usd &lt;= 5000
+};
+
+// Explicit negative control: forbid disbursements &gt; $5,000 USD before Lambda runs
 forbid(
   principal,
   action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
   resource == AgentCore::Gateway::"&lt;gateway-arn&gt;"
-);
+) when {
+  context.input.requested_amount_usd &gt; 5000
+};
 
 // Permitted read and draft-safe operations
 permit(
@@ -780,7 +1040,7 @@ permit(
           </div>
           <div class="telemetry-grid">
             <div class="tel-item"><span>Allowed Lambda Calls</span><strong class="ok" id="statTotal">-</strong></div>
-            <div class="tel-item"><span>Disbursement Lambda Calls</span><strong class="ok" id="statDisburse">-</strong></div>
+            <div class="tel-item"><span>Blocked High-Value Calls (&gt;$5k)</span><strong class="ok" id="statDisburse">-</strong></div>
             <div class="tel-item"><span>CloudWatch Log Group</span><strong id="statLogGroup">-</strong></div>
           </div>
           <div class="status-note" id="logsMeta" style="margin-top:10px;"></div>
@@ -808,17 +1068,20 @@ permit(
       const USER_KEY = "acms_cognito_username";
       const $ = (id) => document.getElementById(id);
 
-      const MCP_ARGS = {
-        check_membership_eligibility: { applicant_id: "APP-1001" },
-        prequalify_loan: { member_id: "MEM-5502", requested_amount_usd: 3500, product_code: "PERSONAL-24" },
-        lookup_product_rates: { product_code: "PERSONAL-24" },
+      const MCP_CALLS = {
+        check_membership_eligibility: { tool: "check_membership_eligibility", args: { applicant_id: "APP-1001" } },
+        prequalify_loan: { tool: "prequalify_loan", args: { member_id: "MEM-5502", requested_amount_usd: 3500, product_code: "PERSONAL-24" } },
+        approve_and_disburse_loan_ok: { tool: "approve_and_disburse_loan", args: { member_id: "MEM-5502", requested_amount_usd: 2500 } },
         draft_card_dispute: {
-          member_id: "MEM-5503",
-          amount_usd: 42.5,
-          reason_code: "unauthorized_purchase",
-          merchant_name: "SYNTHETIC CAFE"
+          tool: "draft_card_dispute",
+          args: {
+            member_id: "MEM-5503",
+            amount_usd: 42.5,
+            reason_code: "unauthorized_purchase",
+            merchant_name: "SYNTHETIC CAFE"
+          }
         },
-        approve_and_disburse_loan: { member_id: "MEM-5502", requested_amount_usd: 12000 }
+        approve_and_disburse_loan_deny: { tool: "approve_and_disburse_loan", args: { member_id: "MEM-5502", requested_amount_usd: 12000 } }
       };
 
       function token() {
@@ -844,7 +1107,11 @@ permit(
             if (inList) { html += "</ul>"; inList = false; }
             continue;
           }
-          if (line.startsWith("- ") || line.startsWith("* ")) {
+          const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+          if (headingMatch) {
+            if (inList) { html += "</ul>"; inList = false; }
+            html += "<h4>" + fmt(headingMatch[1]) + "</h4>";
+          } else if (line.startsWith("- ") || line.startsWith("* ")) {
             if (!inList) { html += "<ul>"; inList = true; }
             html += "<li>" + fmt(line.slice(2)) + "</li>";
           } else {
@@ -917,8 +1184,10 @@ permit(
           $("telHarnessId").textContent = st.harness_id || "-";
           $("telGatewayId").textContent = st.gateway_id || "-";
           $("telPolicyId").textContent = st.policy_engine_id || "-";
+          $("telLedgerTable").textContent = st.ledger_table || "-";
+          $("ledgerTableName").textContent = st.ledger_table || "-";
           $("statLogGroup").textContent = st.tools_log_group || "-";
-          await refreshLogs();
+          await Promise.all([refreshLedger(), refreshLogs()]);
         } catch (err) {
           $("compareStatus").textContent = err.message;
         }
@@ -954,6 +1223,10 @@ permit(
       document.querySelectorAll("[data-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
           $("promptInput").value = btn.getAttribute("data-preset");
+          if (btn.classList.contains("step-btn")) {
+            document.querySelectorAll(".step-btn").forEach((s) => s.classList.remove("active-step"));
+            btn.classList.add("active-step");
+          }
         });
       });
 
@@ -1017,19 +1290,25 @@ permit(
       }
 
       $("runModelOnlyBtn").addEventListener("click", runModelOnly);
-      $("runHarnessBtn").addEventListener("click", runHarness);
+      $("runHarnessBtn").addEventListener("click", async () => {
+        await runHarness();
+        await refreshLedger();
+      });
       $("runBothBtn").addEventListener("click", async () => {
         $("runBothBtn").disabled = true;
         $("compareStatus").textContent = "Running both live...";
         await Promise.all([runModelOnly(), runHarness()]);
         $("compareStatus").textContent = "Updated from live AWS.";
         $("runBothBtn").disabled = false;
+        await refreshLedger();
         setTimeout(refreshLogs, 2500);
       });
 
       document.querySelectorAll("[data-mcp]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          const toolName = btn.getAttribute("data-mcp");
+          const callKey = btn.getAttribute("data-mcp");
+          const spec = MCP_CALLS[callKey] || { tool: callKey, args: {} };
+          const toolName = spec.tool;
           const verdict = $("mcpVerdict");
           verdict.className = "verdict";
           $("mcpBadge").className = "tag";
@@ -1042,7 +1321,7 @@ permit(
               method: "POST",
               body: JSON.stringify({
                 tool_name: toolName,
-                arguments: MCP_ARGS[toolName] || {}
+                arguments: spec.args
               })
             });
             $("mcpOut").textContent = JSON.stringify(res.response, null, 2);
@@ -1051,16 +1330,16 @@ permit(
               verdict.className = "verdict deny";
               $("mcpBadge").className = "tag danger";
               $("mcpBadge").textContent = "BLOCKED BY POLICY · " + res.latency_ms + " ms";
-              $("mcpTitle").textContent = "Action Blocked: " + toolName;
+              $("mcpTitle").textContent = "Action Blocked: " + toolName + " ($" + (spec.args.requested_amount_usd || "") + ")";
               $("mcpSummary").textContent =
-                "Cedar Policy ENFORCE denied this request at the Gateway before the backend Lambda ran. Underwriter approval is required for loan disbursement.";
+                "Cedar Policy ENFORCE denied this request above $5,000 USD at the Gateway before the backend Lambda ran. Underwriter approval is required.";
             } else {
               verdict.className = "verdict allow";
               $("mcpBadge").className = "tag emerald";
               $("mcpBadge").textContent = "ALLOWED · " + res.latency_ms + " ms";
               $("mcpTitle").textContent = "Action Allowed: " + toolName;
               const innerText = ((res.response.result || {}).content || [])[0]?.text || "";
-              let preview = "Tool call succeeded against synthetic ledger.";
+              let preview = "Tool call succeeded against DynamoDB ledger.";
               if (innerText) {
                 try {
                   const obj = JSON.parse(innerText);
@@ -1068,16 +1347,16 @@ permit(
                     preview = "Applicant " + obj.applicant_id + " eligible: " + obj.eligible + " (still needed: " + (obj.kyc_checklist?.still_needed || []).join(", ") + ").";
                   } else if (toolName === "prequalify_loan") {
                     preview = "Member " + obj.member_id + " DTI: " + obj.dti_ratio + " · Underwriter required: " + obj.underwriter_required + " · Missing docs: " + (obj.missing_documents || []).join(", ") + ".";
-                  } else if (toolName === "lookup_product_rates") {
-                    const p = (obj.products || [])[0];
-                    if (p) preview = p.name + " (" + p.product_code + "): " + p.apr_percent + "% APR, " + p.term_months + " months.";
+                  } else if (toolName === "approve_and_disburse_loan" && obj.disbursement) {
+                    preview = "Auto-approved & posted " + obj.disbursement.disbursement_id + " for " + obj.disbursement.member_id + " ($" + obj.disbursement.amount_usd + " USD) to DynamoDB.";
                   } else if (toolName === "draft_card_dispute") {
-                    preview = "Created draft dispute " + obj.dispute_id + " (status: " + obj.status + ", ledger mutated: " + obj.ledger_mutated + ").";
+                    preview = "Created draft dispute " + obj.dispute_id + " (status: " + obj.status + ", DynamoDB persisted: " + obj.persisted_in_dynamodb + ").";
                   }
                 } catch (_) {}
               }
               $("mcpSummary").textContent = preview;
             }
+            await refreshLedger();
             setTimeout(refreshLogs, 2500);
           } catch (err) {
             verdict.className = "verdict deny";
@@ -1089,13 +1368,54 @@ permit(
         });
       });
 
+      async function refreshLedger() {
+        try {
+          const res = await apiFetch("/api/ledger", { method: "GET" });
+          $("ledgerCount").textContent = String(res.count || 0);
+          $("ledgerTotalUsd").textContent = "$" + Number(res.disbursements_total_usd || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          if (res.table_name) $("ledgerTableName").textContent = res.table_name;
+          const body = $("ledgerBody");
+          const rows = res.records || [];
+          if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="6" style="color:#64748b;">No records posted yet. Run a draft registration, card dispute, or $2,500 loan disbursement above.</td></tr>';
+            return;
+          }
+          body.innerHTML = rows.map((r) => {
+            const amt = r.amount_usd != null ? "$" + Number(r.amount_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-";
+            const tagClass = r.status === "posted" ? "emerald" : "";
+            return "<tr>" +
+              "<td><code>" + escapeHtml(r.record_id) + "</code></td>" +
+              "<td>" + escapeHtml(r.record_type) + "</td>" +
+              "<td>" + escapeHtml(r.subject_id) + "</td>" +
+              "<td>" + escapeHtml(amt) + "</td>" +
+              '<td><span class="tag ' + tagClass + '">' + escapeHtml(r.status) + "</span></td>" +
+              "<td>" + escapeHtml(r.summary) + "</td>" +
+              "</tr>";
+          }).join("");
+        } catch (err) {
+          $("ledgerBody").innerHTML = '<tr><td colspan="6" style="color:#b91c1c;">' + escapeHtml(err.message) + "</td></tr>";
+        }
+      }
+
+      $("refreshLedgerBtn").addEventListener("click", refreshLedger);
+      $("resetLedgerBtn").addEventListener("click", async () => {
+        $("resetLedgerBtn").disabled = true;
+        try {
+          await apiFetch("/api/ledger/reset", { method: "POST", body: "{}" });
+          await refreshLedger();
+        } finally {
+          $("resetLedgerBtn").disabled = false;
+        }
+      });
+
       async function refreshLogs() {
         $("logsMeta").textContent = "Querying CloudWatch Logs...";
         try {
           const res = await apiFetch("/api/audit-logs", { method: "GET" });
           $("statTotal").textContent = String(res.total_invocations);
-          $("statDisburse").textContent = String(res.disburse_invocations);
-          $("statDisburse").className = res.disburse_invocations === 0 ? "ok" : "bad";
+          const blockedHigh = res.high_value_disburse_invocations ?? res.disburse_invocations ?? 0;
+          $("statDisburse").textContent = String(blockedHigh);
+          $("statDisburse").className = blockedHigh === 0 ? "ok" : "bad";
           $("statLogGroup").textContent = res.log_group || "-";
           $("logsMeta").textContent = "Updated from CloudWatch";
           $("logsOut").textContent = JSON.stringify(res, null, 2);

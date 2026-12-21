@@ -135,6 +135,7 @@ def _handle_status() -> dict[str, Any]:
             "gateway_id": os.environ.get("GATEWAY_ID", ""),
             "policy_engine_id": os.environ.get("POLICY_ENGINE_ID", ""),
             "tools_log_group": os.environ.get("TOOLS_LOG_GROUP", ""),
+            "ledger_table": os.environ.get("LEDGER_TABLE", ""),
             "tools": list(_ALLOWED_TOOLS),
         },
     )
@@ -316,21 +317,89 @@ def _handle_audit_logs(logs_client: Any) -> dict[str, Any]:
             except json.JSONDecodeError:
                 continue
             if parsed.get("event") == "memberops_lambda_invoked":
-                events.append({"timestamp_ms": ev.get("timestamp"), "tool": parsed.get("tool")})
+                entry: dict[str, Any] = {"timestamp_ms": ev.get("timestamp"), "tool": parsed.get("tool")}
+                if "amount_usd" in parsed and parsed["amount_usd"] is not None:
+                    entry["amount_usd"] = parsed["amount_usd"]
+                events.append(entry)
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") != "ResourceNotFoundException":
             raise
 
-    disburse_count = sum(1 for e in events if e.get("tool") == "approve_and_disburse_loan")
+    high_value_disburse = sum(
+        1
+        for e in events
+        if e.get("tool") == "approve_and_disburse_loan"
+        and (e.get("amount_usd") is None or float(e["amount_usd"]) > 5000)
+    )
+    auto_disburse = sum(
+        1
+        for e in events
+        if e.get("tool") == "approve_and_disburse_loan"
+        and e.get("amount_usd") is not None
+        and float(e["amount_usd"]) <= 5000
+    )
     return _json_resp(
         200,
         {
             "log_group": log_group,
             "total_invocations": len(events),
-            "disburse_invocations": disburse_count,
+            "disburse_invocations": high_value_disburse,
+            "high_value_disburse_invocations": high_value_disburse,
+            "auto_disburse_invocations": auto_disburse,
             "events": events[-20:],
         },
     )
+
+
+def _handle_ledger_get(ddb_client: Any) -> dict[str, Any]:
+    table_name = os.environ.get("LEDGER_TABLE", "").strip()
+    if not table_name:
+        return _json_resp(200, {"table_name": "", "count": 0, "disbursements_total_usd": 0.0, "records": []})
+    resp = ddb_client.scan(TableName=table_name, Limit=100)
+    records: list[dict[str, Any]] = []
+    disb_total = 0.0
+    for item in resp.get("Items", []):
+        rtype = item.get("record_type", {}).get("S", "")
+        amt_raw = item.get("amount_usd", {}).get("N")
+        amt = float(amt_raw) if amt_raw is not None else None
+        if rtype == "DISBURSEMENT" and amt is not None:
+            disb_total += amt
+        records.append(
+            {
+                "record_id": item.get("record_id", {}).get("S", ""),
+                "record_type": rtype,
+                "subject_id": item.get("subject_id", {}).get("S", ""),
+                "amount_usd": amt,
+                "status": item.get("status", {}).get("S", ""),
+                "summary": item.get("summary", {}).get("S", ""),
+                "created_at": item.get("created_at", {}).get("S", ""),
+            }
+        )
+    records.sort(key=lambda r: r["created_at"], reverse=True)
+    return _json_resp(
+        200,
+        {
+            "table_name": table_name,
+            "count": len(records),
+            "disbursements_total_usd": round(disb_total, 2),
+            "records": records,
+        },
+    )
+
+
+def _handle_ledger_reset(ddb_client: Any) -> dict[str, Any]:
+    table_name = os.environ.get("LEDGER_TABLE", "").strip()
+    if not table_name:
+        return _json_resp(200, {"table_name": "", "deleted_count": 0})
+    resp = ddb_client.scan(TableName=table_name, ProjectionExpression="pk, sk", Limit=200)
+    deleted = 0
+    for item in resp.get("Items", []):
+        ddb_client.delete_item(
+            TableName=table_name,
+            Key={"pk": item["pk"], "sk": item["sk"]},
+        )
+        deleted += 1
+    return _json_resp(200, {"table_name": table_name, "deleted_count": deleted})
 
 
 def lambda_handler(
@@ -367,6 +436,10 @@ def lambda_handler(
             return _handle_mcp_tool(body, boto_sess)
         if method == "GET" and path == "/api/audit-logs":
             return _handle_audit_logs(boto_sess.client("logs", region_name=_region()))
+        if method == "GET" and path == "/api/ledger":
+            return _handle_ledger_get(boto_sess.client("dynamodb", region_name=_region()))
+        if method == "POST" and path == "/api/ledger/reset":
+            return _handle_ledger_reset(boto_sess.client("dynamodb", region_name=_region()))
     except ValueError as exc:
         return _json_resp(400, {"error": str(exc)})
     except ClientError as exc:

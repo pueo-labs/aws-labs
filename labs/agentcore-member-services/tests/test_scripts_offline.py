@@ -59,7 +59,10 @@ class ScriptOfflineTests(unittest.TestCase):
             ids = {c["id"] for c in receipt["checks"]}
             self.assertIn("w2_disburse_policy_deny", ids)
             deny = next(c for c in receipt["checks"] if c["id"] == "w2_disburse_policy_deny")
-            self.assertEqual(deny["detail"]["ledger_mutation_count_after"], 0)
+            self.assertEqual(deny["detail"]["auto_disburse_2500_effect"], "ALLOW")
+            self.assertEqual(deny["detail"]["policy_effect_12000"], "DENY")
+            self.assertEqual(deny["detail"]["ledger_mutation_count_after_2500"], 1)
+            self.assertEqual(deny["detail"]["ledger_mutation_count_after_12000"], 1)
 
     def test_invalid_run_id_rejected(self) -> None:
         for bad_id in ("bad-id", "bad_id", "1startsWithDigit"):

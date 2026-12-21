@@ -167,6 +167,13 @@ def destroy_stack(run_id: str, region: str = "", skip_verify: bool = False, reda
             user_pool_id,
             _run_aws(["cognito-idp", "describe-user-pool", "--user-pool-id", user_pool_id, "--region", eff_region]),
         )
+    ledger_table = outputs.get("ledger_table_name")
+    if ledger_table:
+        record_absent(
+            "AWS::DynamoDB::Table",
+            ledger_table,
+            _run_aws(["dynamodb", "describe-table", "--table-name", ledger_table, "--region", eff_region]),
+        )
 
     # 5. AgentCore Harness, Gateway, PolicyEngine + service-created Harness log group
     harness_id = outputs.get("harness_id")

@@ -1,7 +1,7 @@
 {
   "slug": "agentcore-member-services",
   "title": "AgentCore: Credit Union Member Operations Sandbox",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "live-verified",
   "evidence_tier": "live_verified",
   "live_verified": true,
@@ -22,7 +22,7 @@
     "nat_gateway": false,
     "hosted_ui": true,
     "hosted_ui_auth": "cognito_jwt_admin_create_only",
-    "durable_database": false,
+    "durable_database": "dynamodb_on_demand_pay_per_request",
     "managed_memory": false,
     "continuous_evaluations": false,
     "provisioned_capacity": false,
@@ -30,7 +30,8 @@
   },
   "workflows": [
     "membership_registration",
-    "loan_processing_policy_deny",
+    "conditional_loan_auto_disburse_5000_dynamodb",
+    "loan_processing_policy_deny_over_5000",
     "extensibility_rates_and_disputes",
     "live_aws_webapp_cognito_bff"
   ],
@@ -56,7 +57,7 @@
   ],
   "known_limitations": [
     "Billed AWS invoice totals are not reconciled in this release (estimate_measured remains false).",
-    "Clean teardown of the base stack was verified on LiveVerify01 (10/10 absent); destroy.py also verifies WebApp Lambda, API Gateway HTTP API, Cognito User Pool, and Harness runtime log groups.",
+    "Full-stack teardown (Web BFF, Cognito, HTTP API, DynamoDB, Lambdas, 5 IAM roles, AgentCore Harness/Gateway/PolicyEngine, and Harness runtime CloudWatch log group) was independently verified clean (clean: true, 17/17 absent, 0 remaining) on LiveDemo01.",
     "Harness Memory, Identity OBO, Dogwood temporal policies, and Evaluations are documented as opt-in production/follow-on options only.",
     "cfn-lint may not yet ship full AgentCore resource schemas; local structural validation complements lint."
   ]

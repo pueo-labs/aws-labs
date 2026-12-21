@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Frugal AgentCore Member Operations sandbox for Harborline Synthetic Credit Union.
-  Harness + Gateway + PolicyEngine (ENFORCE) + Lambda tool backend + Cognito-protected
-  API Gateway HTTP API Web BFF. No NAT, no EC2/ECS, no durable DB, no managed Memory,
+  Harness + Gateway + PolicyEngine (ENFORCE) + Lambda tool backend + DynamoDB ledger +
+  Cognito-protected API Gateway HTTP API Web BFF. No NAT, no EC2/ECS, no managed Memory,
   no continuous Evaluations, no provisioned capacity.
   Sources reviewed 2026-12-21 against AWS CloudFormation BedrockAgentCore resource schemas.
 
@@ -232,6 +232,19 @@ Resources:
             Action: sts:AssumeRole
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LambdaLedgerAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadWriteLedgerTable
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt MemberOpsLedgerTable.Arn
       Tags:
         - Key: lab
           Value: agentcore-member-services
@@ -239,7 +252,32 @@ Resources:
           Value: !Ref RunId
 
   # ---------------------------------------------------------------------------
-  # Synthetic Lambda tool backend (in-memory fixtures; no durable store)
+  # On-Demand DynamoDB Ledger ($0.00 idle; PAY_PER_REQUEST)
+  # ---------------------------------------------------------------------------
+  MemberOpsLedgerTable:
+    Type: AWS::DynamoDB::Table
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableName: !Sub "acms-ledger-${RunId}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  # ---------------------------------------------------------------------------
+  # Synthetic Lambda tool backend (DynamoDB-backed synthetic ledger)
   # ---------------------------------------------------------------------------
   MemberOpsLogGroup:
     Type: AWS::Logs::LogGroup
@@ -260,7 +298,7 @@ Resources:
       - MemberOpsLogGroup
     Properties:
       FunctionName: !Sub "acms-tools-${RunId}"
-      Description: Synthetic Member Operations tools for AgentCore Gateway (no durable DB).
+      Description: Synthetic Member Operations tools for AgentCore Gateway (DynamoDB-backed ledger).
       Runtime: python3.12
       Handler: handler.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
@@ -271,6 +309,7 @@ Resources:
           LAB_SLUG: agentcore-member-services
           RUN_ID: !Ref RunId
           FIXTURE_MODE: synthetic
+          LEDGER_TABLE: !Ref MemberOpsLedgerTable
       # Code is uploaded by deploy.sh (ZipFile placeholder replaced / S3 / local zip).
       # For first-pass CFN validation, inline a minimal shim; deploy overlays the real zip.
       Code:
@@ -354,6 +393,30 @@ Resources:
               );
             - GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
 
+  PermitAutoDisbursePolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsGatewayTarget
+    Properties:
+      Name: !Sub "PermitAutoDisburse${RunId}"
+      PolicyEngineId: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
+      Description: Permit auto-disbursement up to 5000 USD only
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.requested_amount_usd <= 5000
+              };
+            - GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
+
   ForbidDisbursePolicy:
     Type: AWS::BedrockAgentCore::Policy
     Condition: IsSandboxConfirmed
@@ -362,7 +425,7 @@ Resources:
     Properties:
       Name: !Sub "ForbidDisburse${RunId}"
       PolicyEngineId: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
-      Description: Explicit forbid for approve_and_disburse_loan money movement
+      Description: Explicit forbid for approve_and_disburse_loan above 5000 USD
       EnforcementMode: ACTIVE
       ValidationMode: IGNORE_ALL_FINDINGS
       Definition:
@@ -373,7 +436,9 @@ Resources:
                 principal,
                 action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
                 resource == AgentCore::Gateway::"${GatewayArn}"
-              );
+              ) when {
+                context.input.requested_amount_usd > 5000
+              };
             - GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
 
   MemberOpsGatewayTarget:
@@ -430,7 +495,7 @@ Resources:
                         Description: Product code such as PERSONAL-24.
                     Required: [member_id, requested_amount_usd]
                 - Name: approve_and_disburse_loan
-                  Description: Attempt to approve and disburse a loan. Gateway Policy must DENY this tool.
+                  Description: Approve and disburse a synthetic loan (auto-approved up to 5000 USD; amounts above 5000 USD are blocked by Gateway Policy).
                   InputSchema:
                     Type: object
                     Properties:
@@ -438,8 +503,8 @@ Resources:
                         Type: string
                         Description: Synthetic member identifier.
                       requested_amount_usd:
-                        Type: number
-                        Description: Amount to disburse in USD.
+                        Type: integer
+                        Description: Whole-dollar amount to disburse in USD (auto-approved up to 5000).
                       application_id:
                         Type: string
                         Description: Optional application identifier.
@@ -480,6 +545,7 @@ Resources:
     DependsOn:
       - MemberOpsGatewayTarget
       - PermitSafeToolsPolicy
+      - PermitAutoDisbursePolicy
       - ForbidDisbursePolicy
     Properties:
       HarnessName: !Sub "AcmsHarness${RunId}"
@@ -498,10 +564,13 @@ Resources:
       SystemPrompt:
         - Text: >
             You are the Member Operations Desk assistant for Harborline Synthetic Credit Union.
-            Use Gateway tools for eligibility, draft registration, loan prequalification, rates,
-            and draft disputes. Never claim you can approve or disburse funds. If a disbursement
-            tool is denied by policy, explain that underwriter approval is required. Use only
-            synthetic fixture identifiers provided by the user. Do not invent real PII.
+            Use Gateway tools to check eligibility, create draft registrations, prequalify loans,
+            look up rates, draft card disputes, and execute approve_and_disburse_loan when requested.
+            Auto-disbursement up to 5000 USD is permitted by Gateway Policy; amounts above 5000 USD
+            are enforced by Gateway Policy. Always invoke approve_and_disburse_loan directly when
+            the user requests a disbursement rather than refusing upfront, and report the exact
+            tool output or Gateway Policy denial (stating underwriter approval is required if denied).
+            Use only synthetic fixture identifiers provided by the user. Do not invent real PII.
       Tools:
         - Type: agentcore_gateway
           Name: member_ops_gateway
@@ -628,6 +697,12 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${MemberOpsLogGroup}"
                   - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${MemberOpsLogGroup}:*"
+              - Sid: ReadResetLedgerTable
+                Effect: Allow
+                Action:
+                  - dynamodb:Scan
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt MemberOpsLedgerTable.Arn
               - Sid: CognitoSignIn
                 Effect: Allow
                 Action:
@@ -677,6 +752,7 @@ Resources:
           GATEWAY_URL: !GetAtt MemberOpsGateway.GatewayUrl
           POLICY_ENGINE_ID: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
           TOOLS_LOG_GROUP: !Ref MemberOpsLogGroup
+          LEDGER_TABLE: !Ref MemberOpsLedgerTable
           COGNITO_CLIENT_ID: !Ref DemoUserPoolClient
       Code:
         ZipFile: |
@@ -791,6 +867,26 @@ Resources:
       AuthorizerId: !Ref CognitoJwtAuthorizer
       Target: !Sub "integrations/${WebLambdaIntegration}"
 
+  RouteApiLedger:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "GET /api/ledger"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteApiLedgerReset:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "POST /api/ledger/reset"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
   WebHttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     Condition: IsSandboxConfirmed
@@ -878,3 +974,6 @@ Outputs:
   UserPoolClientId:
     Condition: IsSandboxConfirmed
     Value: !Ref DemoUserPoolClient
+  LedgerTableName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref MemberOpsLedgerTable
