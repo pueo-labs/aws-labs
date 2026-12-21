@@ -1,0 +1,57 @@
+{
+  "slug": "agentcore-member-services",
+  "title": "AgentCore: Credit Union Member Operations Sandbox",
+  "version": "0.1.0",
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "live_status_label": "ready-for-sandbox-test",
+  "scenario": "Harborline Synthetic Credit Union / Member Operations Desk",
+  "region_default": "us-west-2",
+  "model_default": "amazon.nova-lite-v1:0",
+  "template": "infra/template.yaml",
+  "preview": "catalog/agentcore-member-services/",
+  "price_snapshot_date": "2026-12-21",
+  "estimate_target_usd": 1.0,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "workflows": [
+    "membership_registration",
+    "loan_processing_policy_deny",
+    "extensibility_rates_and_disputes"
+  ],
+  "tools": [
+    "check_membership_eligibility",
+    "create_draft_registration",
+    "prequalify_loan",
+    "approve_and_disburse_loan",
+    "lookup_product_rates",
+    "draft_card_dispute"
+  ],
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-gateway.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-gatewaytarget.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-policyengine.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-policy.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-harness.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-resourcepolicy.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-getting-started.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html",
+    "https://aws.amazon.com/bedrock/agentcore/pricing/"
+  ],
+  "known_limitations": [
+    "No live AWS deploy or billing reconciliation in this release.",
+    "Cedar policies require a concrete Gateway ARN; the template uses Fn::Sub after Gateway create.",
+    "Harness Memory, Identity OBO, and Evaluations are documented as production-path options only.",
+    "cfn-lint may not yet ship full AgentCore resource schemas; local structural validation complements lint."
+  ]
+}

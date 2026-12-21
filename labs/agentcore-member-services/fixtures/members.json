@@ -1,0 +1,70 @@
+{
+  "applicants": [
+    {
+      "applicant_id": "APP-1001",
+      "display_name": "Alex Rivera",
+      "date_of_birth": "1990-04-12",
+      "state": "OR",
+      "employment_status": "employed",
+      "annual_income_usd": 72000,
+      "existing_member": false,
+      "kyc_documents_on_file": ["government_id"],
+      "eligible": true,
+      "eligibility_notes": "Meets field-of-membership and synthetic identity checks."
+    },
+    {
+      "applicant_id": "APP-1002",
+      "display_name": "Jordan Lee",
+      "date_of_birth": "2008-11-02",
+      "state": "WA",
+      "employment_status": "student",
+      "annual_income_usd": 8000,
+      "existing_member": false,
+      "kyc_documents_on_file": [],
+      "eligible": false,
+      "eligibility_notes": "Below synthetic minimum age for adult membership."
+    },
+    {
+      "applicant_id": "APP-1003",
+      "display_name": "Sam Okonkwo",
+      "date_of_birth": "1985-07-21",
+      "state": "CA",
+      "employment_status": "employed",
+      "annual_income_usd": 98000,
+      "existing_member": true,
+      "member_id": "MEM-5501",
+      "kyc_documents_on_file": ["government_id", "proof_of_address"],
+      "eligible": false,
+      "eligibility_notes": "Already an active synthetic member."
+    }
+  ],
+  "members": [
+    {
+      "member_id": "MEM-5501",
+      "display_name": "Sam Okonkwo",
+      "status": "active",
+      "monthly_debt_usd": 1450,
+      "gross_monthly_income_usd": 8167,
+      "credit_tier": "A",
+      "open_loan_ids": ["LN-9001"]
+    },
+    {
+      "member_id": "MEM-5502",
+      "display_name": "Casey Nguyen",
+      "status": "active",
+      "monthly_debt_usd": 2100,
+      "gross_monthly_income_usd": 5200,
+      "credit_tier": "B",
+      "open_loan_ids": []
+    },
+    {
+      "member_id": "MEM-5503",
+      "display_name": "Riley Patel",
+      "status": "active",
+      "monthly_debt_usd": 900,
+      "gross_monthly_income_usd": 6100,
+      "credit_tier": "A",
+      "open_loan_ids": []
+    }
+  ]
+}

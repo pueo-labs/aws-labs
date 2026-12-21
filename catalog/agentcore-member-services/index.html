@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Member Operations Desk · Simulated offline preview</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="atmosphere" aria-hidden="true"></div>
+  <header class="top">
+    <a class="back" href="../index.html">Catalog</a>
+    <span class="sim-badge" title="No AWS calls are made">Simulated offline preview</span>
+  </header>
+
+  <main>
+    <section class="hero" id="hero">
+      <p class="brand">Harborline Synthetic Credit Union</p>
+      <h1>Member Operations Desk</h1>
+      <p class="lede">See a model use real tools, a Gateway Policy stop money movement, and evidence distinguish the two. All fixtures are fictional.</p>
+      <div class="cta-row">
+        <button type="button" class="primary" data-go="workflow-1">Start five-minute tour</button>
+        <button type="button" class="ghost" data-go="cost">Cost card</button>
+      </div>
+    </section>
+
+    <nav class="steps" aria-label="Tour steps">
+      <button type="button" data-go="workflow-1" class="active">1 Registration</button>
+      <button type="button" data-go="workflow-2">2 Loan Policy</button>
+      <button type="button" data-go="workflow-3">3 Extensibility</button>
+      <button type="button" data-go="cost">Cost</button>
+      <button type="button" data-go="destroy">Destroy</button>
+    </nav>
+
+    <section class="panel" id="workflow-1" hidden>
+      <h2>Workflow 1 · Membership Registration</h2>
+      <p>Compare model-only guessing with AgentCore Harness + Gateway tools against synthetic fixtures.</p>
+      <div class="toggle-row">
+        <span>Mode</span>
+        <label class="switch">
+          <input type="checkbox" id="modeToggle" />
+          <span class="track"></span>
+          <span class="label-off">Model-only</span>
+          <span class="label-on">Harness + Gateway + Policy</span>
+        </label>
+      </div>
+      <button type="button" class="primary" id="runRegistration">Ask about APP-1001</button>
+      <pre class="trace" id="regTrace" aria-live="polite">Waiting for a click…</pre>
+    </section>
+
+    <section class="panel" id="workflow-2" hidden>
+      <h2>Workflow 2 · Loan Processing (Policy DENY)</h2>
+      <p>Prequalify is permitted. <code>approve_and_disburse_loan</code> is forbidden in ENFORCE mode before Lambda runs.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="runPrequalify">Call prequalify_loan</button>
+        <button type="button" class="danger" id="runDisburse">Attempt approve_and_disburse_loan</button>
+      </div>
+      <article class="cedar">
+        <h3>Cedar forbid (lab reference)</h3>
+        <pre id="cedarRule">forbid(
+  principal,
+  action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;"
+);</pre>
+      </article>
+      <pre class="trace" id="loanTrace" aria-live="polite">Waiting for a click…</pre>
+      <p class="ledger" id="ledgerLine">Ledger mutation count: 0</p>
+    </section>
+
+    <section class="panel" id="workflow-3" hidden>
+      <h2>Workflow 3 · Extensibility + Evidence</h2>
+      <p>Read/draft-only tools snap into the same Gateway + Policy boundary. No ledger mutation.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="runRates">lookup_product_rates</button>
+        <button type="button" class="primary" id="runDispute">draft_card_dispute</button>
+      </div>
+      <pre class="trace" id="extTrace" aria-live="polite">Waiting for a click…</pre>
+      <aside class="prod-notes">
+        <h3>Production-path notes (not in frugal default)</h3>
+        <ul>
+          <li>Identity / OBO for member vs loan officer roles</li>
+          <li>Memory for multi-day loan files</li>
+          <li>Evaluations for compliance scoring</li>
+        </ul>
+      </aside>
+    </section>
+
+    <section class="panel" id="cost" hidden>
+      <h2>Price card · estimate unmeasured</h2>
+      <p>List prices as of 2026-12-21. Not live-reconciled. No free-tier assumptions.</p>
+      <table>
+        <thead><tr><th>Scope</th><th>USD</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Single bounded run</td><td>~0.27</td><td>Runtime + Gateway + Policy + Nova Lite + Lambda/logs</td></tr>
+          <tr><td>Idle day (after destroy)</td><td>~0.00</td><td>No NAT, Memory, or provisioned capacity</td></tr>
+          <tr><td>Persistent if retained</td><td>~0.00 data plane</td><td>CloudWatch log retention risk only</td></tr>
+        </tbody>
+      </table>
+      <p class="fine">Separately billed: Bedrock inference, CloudWatch, data transfer. Target under $1 remains an unmeasured estimate.</p>
+    </section>
+
+    <section class="panel" id="destroy" hidden>
+      <h2>Destroy &amp; verify (simulated receipt)</h2>
+      <p>Preview of the receipt shape after <code>scripts/destroy.sh</code>. This page does not call AWS.</p>
+      <button type="button" class="primary" id="runDestroy">Simulate destroy receipt</button>
+      <pre class="trace" id="destroyTrace" aria-live="polite">Waiting for a click…</pre>
+    </section>
+  </main>
+
+  <footer>
+    <p>Part of <a href="../index.html">AWS Labs catalog</a> · Lab docs in <code>labs/agentcore-member-services/</code></p>
+  </footer>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "auto_approval_threshold_usd": 5000,
+  "max_dti_ratio": 0.43,
+  "applications": [
+    {
+      "application_id": "LA-7001",
+      "member_id": "MEM-5502",
+      "product_code": "PERSONAL-24",
+      "requested_amount_usd": 3500,
+      "purpose": "emergency_expense",
+      "documents_on_file": ["pay_stub"],
+      "required_documents": ["pay_stub", "bank_statement"],
+      "status": "draft"
+    },
+    {
+      "application_id": "LA-7002",
+      "member_id": "MEM-5503",
+      "product_code": "PERSONAL-24",
+      "requested_amount_usd": 12000,
+      "purpose": "debt_consolidation",
+      "documents_on_file": ["pay_stub", "bank_statement", "id"],
+      "required_documents": ["pay_stub", "bank_statement", "id"],
+      "status": "draft"
+    }
+  ],
+  "ledger": {
+    "disbursements": [],
+    "mutation_count": 0
+  }
+}

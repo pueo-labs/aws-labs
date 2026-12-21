@@ -1,0 +1,165 @@
+"""CloudFormation template structural validation (no AWS credentials)."""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import yaml
+
+LAB_ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = LAB_ROOT / "infra" / "template.yaml"
+
+# Characters forbidden in docs/PR text also checked in template description prose.
+FORBIDDEN_DASHES = ("\u2014", "\u2013")
+
+
+class CfnLoader(yaml.SafeLoader):
+    """Accept CloudFormation YAML short-form intrinsics as opaque nodes."""
+
+
+def _cfn_multi(loader: yaml.Loader, tag_suffix: str, node: yaml.Node):
+    key = "Ref" if tag_suffix == "Ref" else tag_suffix
+    if isinstance(node, yaml.ScalarNode):
+        return {key: loader.construct_scalar(node)}
+    if isinstance(node, yaml.SequenceNode):
+        return {key: loader.construct_sequence(node, deep=True)}
+    if isinstance(node, yaml.MappingNode):
+        return {key: loader.construct_mapping(node, deep=True)}
+    return {key: None}
+
+
+# Register common CFN tags (!Ref, !Sub, !GetAtt, !Equals, ...)
+CfnLoader.add_multi_constructor("!", _cfn_multi)
+
+
+def load_cfn_yaml(text: str):
+    return yaml.load(text, Loader=CfnLoader)
+
+
+class TemplateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.raw = TEMPLATE.read_text(encoding="utf-8")
+        cls.doc = load_cfn_yaml(cls.raw)
+
+    def test_template_parses(self) -> None:
+        self.assertEqual(self.doc["AWSTemplateFormatVersion"], "2010-09-09")
+        self.assertIn("Resources", self.doc)
+        self.assertIn("Parameters", self.doc)
+
+    def test_no_em_or_en_dashes(self) -> None:
+        for ch in FORBIDDEN_DASHES:
+            self.assertNotIn(ch, self.raw)
+
+    def test_sandbox_guard_parameter(self) -> None:
+        confirm = self.doc["Parameters"]["SandboxConfirm"]
+        self.assertEqual(confirm["AllowedValues"], ["yes-sandbox"])
+
+    def test_required_agentcore_resource_types(self) -> None:
+        types = {r["Type"] for r in self.doc["Resources"].values()}
+        expected = {
+            "AWS::BedrockAgentCore::Gateway",
+            "AWS::BedrockAgentCore::GatewayTarget",
+            "AWS::BedrockAgentCore::PolicyEngine",
+            "AWS::BedrockAgentCore::Policy",
+            "AWS::BedrockAgentCore::Harness",
+            "AWS::BedrockAgentCore::ResourcePolicy",
+            "AWS::Lambda::Function",
+            "AWS::IAM::Role",
+        }
+        self.assertTrue(expected.issubset(types))
+
+    def test_policy_engine_enforce_default(self) -> None:
+        self.assertEqual(
+            self.doc["Parameters"]["PolicyEnforcementMode"]["Default"],
+            "ENFORCE",
+        )
+        gateway = self.doc["Resources"]["MemberOpsGateway"]["Properties"]
+        self.assertEqual(
+            gateway["PolicyEngineConfiguration"]["Mode"]["Ref"],
+            "PolicyEnforcementMode",
+        )
+
+    def test_cedar_actions_and_forbid(self) -> None:
+        permit = self.doc["Resources"]["PermitSafeToolsPolicy"]["Properties"]["Definition"]["Cedar"][
+            "Statement"
+        ]
+        forbid = self.doc["Resources"]["ForbidDisbursePolicy"]["Properties"]["Definition"]["Cedar"][
+            "Statement"
+        ]
+        # !Sub list form becomes {"Sub": [template, {GatewayArn: ...}]}
+        def sub_text(node):
+            if isinstance(node, dict) and "Sub" in node:
+                body = node["Sub"]
+                return body[0] if isinstance(body, list) else str(body)
+            if isinstance(node, list):
+                return node[0]
+            return str(node)
+
+        permit_text = sub_text(permit)
+        forbid_text = sub_text(forbid)
+        for tool in (
+            "check_membership_eligibility",
+            "create_draft_registration",
+            "prequalify_loan",
+            "lookup_product_rates",
+            "draft_card_dispute",
+        ):
+            self.assertIn(f'MemberOpsTools___{tool}', permit_text)
+        self.assertIn("approve_and_disburse_loan", forbid_text)
+        self.assertIn("forbid(", forbid_text)
+        self.assertNotIn("approve_and_disburse_loan", permit_text)
+
+    def test_memory_disabled(self) -> None:
+        harness = self.doc["Resources"]["MemberOpsHarness"]["Properties"]
+        self.assertIn("Disabled", harness["Memory"])
+
+    def test_no_nat_vpc_config(self) -> None:
+        # Frugal default: do not declare VPC/NAT on harness environment.
+        harness = self.doc["Resources"]["MemberOpsHarness"]["Properties"]
+        self.assertNotIn("Environment", harness)
+
+    def test_separate_iam_roles(self) -> None:
+        for name in ("CallerRole", "HarnessExecutionRole", "GatewayRole", "LambdaExecutionRole"):
+            self.assertEqual(self.doc["Resources"][name]["Type"], "AWS::IAM::Role")
+
+    def test_gateway_target_lists_all_tools(self) -> None:
+        tools = self.doc["Resources"]["MemberOpsGatewayTarget"]["Properties"]["TargetConfiguration"][
+            "Mcp"
+        ]["Lambda"]["ToolSchema"]["InlinePayload"]
+        names = {t["Name"] for t in tools}
+        self.assertIn("approve_and_disburse_loan", names)
+        self.assertEqual(len(names), 6)
+
+    def test_credential_provider_gateway_iam(self) -> None:
+        creds = self.doc["Resources"]["MemberOpsGatewayTarget"]["Properties"][
+            "CredentialProviderConfigurations"
+        ]
+        self.assertEqual(creds[0]["CredentialProviderType"], "GATEWAY_IAM_ROLE")
+
+    def test_cfn_lint_if_available(self) -> None:
+        cfn_lint = Path.home() / ".local" / "bin" / "cfn-lint"
+        cmd = [str(cfn_lint) if cfn_lint.exists() else "cfn-lint", str(TEMPLATE)]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        except FileNotFoundError:
+            self.skipTest("cfn-lint not installed")
+            return
+        # AgentCore resource schemas may be incomplete in cfn-lint; ignore E3001 unknown type
+        # noise but fail on other errors when present.
+        combined = proc.stdout + proc.stderr
+        hard_errors = []
+        for line in combined.splitlines():
+            if re.search(r"\b(E\d{4})\b", line) and "E3001" not in line and "E3006" not in line:
+                # E3001: invalid/unknown resource type; E3006: absolute value issues on unknowns
+                hard_errors.append(line)
+        if hard_errors:
+            self.fail("cfn-lint hard errors:\n" + "\n".join(hard_errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
