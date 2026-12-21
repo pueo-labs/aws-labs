@@ -3,241 +3,800 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Harborline Synthetic Credit Union - Live AWS AgentCore Desk</title>
+  <title>Harborline Credit Union - Member Operations</title>
   <style>
     :root {
-      --bg: #0c131a;
-      --panel: #131d27;
-      --panel-2: #0f1720;
-      --border: #223445;
-      --ink: #e4eef6;
-      --muted: #8ea6b9;
-      --accent: #18a98a;
-      --accent-dark: #0f7661;
-      --danger: #e25555;
-      --danger-bg: #261318;
-      --warn: #f0b849;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --brand: #0f6b5c;
+      --brand-hover: #0b5347;
+      --brand-soft: #ecfdf5;
+      --brand-border: #a7f3d0;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --slate-soft: #f1f5f9;
+      --code-bg: #0f172a;
+      --code-fg: #e2e8f0;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 30px -10px rgba(15, 23, 42, 0.12);
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
       --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
-      --sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       background:
-        radial-gradient(900px 420px at 8% -10%, rgba(24, 169, 138, 0.14), transparent 55%),
-        radial-gradient(800px 420px at 95% 0%, rgba(56, 130, 196, 0.14), transparent 55%),
+        radial-gradient(900px 420px at 15% -10%, rgba(15, 107, 92, 0.07), transparent 60%),
+        radial-gradient(800px 400px at 90% 0%, rgba(30, 64, 175, 0.05), transparent 60%),
         var(--bg);
       color: var(--ink);
       font-family: var(--sans);
-      line-height: 1.5;
+      line-height: 1.55;
       min-height: 100vh;
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
+    .hidden { display: none !important; }
+
+    /* Clean Split-Screen Executive Sign-In */
+    .auth-shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      background: var(--surface);
+    }
+    @media (max-width: 860px) {
+      .auth-shell { grid-template-columns: 1fr; }
+    }
+    .auth-hero {
+      background:
+        radial-gradient(640px 420px at 18% 12%, rgba(20, 150, 127, 0.28), transparent 60%),
+        linear-gradient(155deg, #0b1620 0%, #0f2926 55%, #0b1f1d 100%);
+      color: #f1f5f9;
+      padding: 48px 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    @media (max-width: 860px) {
+      .auth-hero { padding: 32px 24px; gap: 24px; }
+    }
+    .auth-hero-body { max-width: 440px; margin: auto 0; }
+    .auth-hero h1 {
+      margin: 22px 0 12px;
+      font-size: clamp(1.75rem, 3vw, 2.25rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.18;
+      color: #ffffff;
+    }
+    .auth-hero p.hero-sub {
+      margin: 0 0 28px;
+      color: #cbd5e1;
+      font-size: 0.98rem;
+      line-height: 1.6;
+    }
+    .cap-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 14px;
+    }
+    .cap-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+    }
+    .cap-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+      display: grid;
+      place-items: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .cap-list strong { display: block; color: #ffffff; font-size: 0.92rem; }
+    .cap-list span { color: #94a3b8; font-size: 0.82rem; }
+    .auth-hero-foot {
+      font-size: 0.76rem;
+      color: #94a3b8;
+    }
+    .auth-pane {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 28px;
+      background: var(--bg);
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px 30px 28px;
+      box-shadow: var(--shadow-md);
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-crest {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0f6b5c, #14967f);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-name { font-weight: 700; font-size: 1rem; color: var(--ink); }
+    .brand-sub { font-size: 0.78rem; color: var(--muted); }
+    .auth-hero .brand-name { color: #ffffff; font-size: 1.05rem; }
+    .auth-hero .brand-sub { color: #94a3b8; }
+    .auth-card h2 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .auth-card p.lead {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .cost-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 0.84rem;
+    }
+    .cost-table th {
+      text-align: left;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border-strong);
+    }
+    .cost-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      color: #334155;
+    }
+    .cost-table td.num { font-family: var(--mono); font-weight: 600; color: var(--ink); }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #334155;
+      margin: 12px 0 5px;
+    }
+    input, textarea {
+      width: 100%;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font: inherit;
+      font-size: 0.92rem;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(15, 107, 92, 0.12);
+    }
+    textarea { resize: vertical; min-height: 70px; }
+    .auth-foot {
+      margin-top: 18px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .err { color: var(--danger); font-size: 0.84rem; margin-top: 10px; min-height: 1.1em; }
+
+    /* Buttons */
+    button {
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 9px 15px;
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+    }
+    button:hover:not(:disabled) { background: var(--slate-soft); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+    }
+    button.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+    button.danger {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+    button.danger:hover:not(:disabled) { background: #fee2e2; }
+    button.chip {
+      font-size: 0.79rem;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: #334155;
+      border-color: var(--border);
+    }
+    button.chip:hover:not(:disabled) {
+      border-color: var(--brand);
+      color: var(--brand);
+      background: var(--brand-soft);
+    }
+
+    /* Authenticated Workspace */
     .topbar {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
     }
-    .brand h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
-    .brand p { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .badge {
-      font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em;
-      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--panel); color: var(--muted);
+    .topbar-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
     }
-    .badge.live {
-      background: #0d362a; border-color: #1f7b5e; color: #67f5c0;
+    .topbar-brand { display: flex; align-items: center; gap: 11px; }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--brand);
+      background: var(--brand-soft);
+      border: 1px solid var(--brand-border);
+      padding: 3px 10px;
+      border-radius: 999px;
     }
-    .disclaimer {
-      margin-top: 14px; padding: 9px 14px; border-radius: 8px;
-      background: rgba(240, 184, 73, 0.08); border: 1px solid rgba(240, 184, 73, 0.35);
-      color: #f3cf83; font-size: 0.82rem;
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+    .nav-tabs {
+      display: inline-flex;
+      background: var(--slate-soft);
+      padding: 3px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .nav-tabs button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 0.84rem;
+    }
+    .nav-tabs button.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+    }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+
+    .container {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 24px 24px 52px;
     }
     .card {
-      margin-top: 18px; background: var(--panel); border: 1px solid var(--border);
-      border-radius: 10px; padding: 18px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 14px;
     }
     .card h2 {
-      margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; color: #f1f7fc;
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
     }
-    .card p.sub { margin: 0 0 14px; color: var(--muted); font-size: 0.88rem; }
-    .login-box { max-width: 460px; margin: 32px auto; }
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; }
-    input, textarea {
-      width: 100%; background: var(--panel-2); color: var(--ink);
-      border: 1px solid var(--border); border-radius: 6px;
-      padding: 9px 11px; font: inherit; font-size: 0.92rem;
+    .card p.sub {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 0.88rem;
     }
-    textarea { resize: vertical; min-height: 66px; }
-    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
-    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
-    button {
-      cursor: pointer; border-radius: 6px; border: 1px solid var(--border);
-      background: #1a2734; color: var(--ink); padding: 8px 14px;
-      font: inherit; font-size: 0.86rem; font-weight: 600;
-      transition: background 140ms ease, transform 120ms ease;
+    .btn-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-top: 12px; }
+    .status-note { font-size: 0.8rem; color: var(--muted); }
+
+    /* Side-by-side comparison panes */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 18px;
     }
-    button:hover:not(:disabled) { background: #223344; transform: translateY(-1px); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    button.primary { background: var(--accent-dark); border-color: var(--accent); color: #f2fffb; }
-    button.primary:hover:not(:disabled) { background: var(--accent); }
-    button.danger { background: var(--danger-bg); border-color: #7c2d36; color: #ffb3b8; }
-    button.danger:hover:not(:disabled) { background: #3b1920; }
-    button.chip { font-size: 0.78rem; padding: 5px 10px; background: var(--panel-2); color: var(--muted); }
-    button.chip:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
     @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
     .pane {
-      background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 8px; padding: 14px;
-      display: flex; flex-direction: column; gap: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pane.governed {
+      background: #ffffff;
+      border-color: var(--brand-border);
+      box-shadow: 0 2px 10px rgba(15, 107, 92, 0.06);
     }
     .pane-head {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      font-size: 0.88rem; font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
     }
-    .meta {
-      font-family: var(--mono); font-size: 0.75rem; color: var(--muted);
-      display: flex; flex-wrap: wrap; gap: 12px;
+    .pane-title { font-weight: 700; font-size: 0.94rem; }
+    .tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--slate-soft);
+      color: var(--muted);
+      border: 1px solid var(--border);
     }
-    pre.out {
-      margin: 0; background: #080d12; border: 1px solid #1a2835; border-radius: 6px;
-      padding: 11px 12px; font-family: var(--mono); font-size: 0.78rem;
-      line-height: 1.48; color: #d1e4f2; white-space: pre-wrap;
-      min-height: 150px; max-height: 360px; overflow: auto;
+    .tag.emerald {
+      background: var(--brand-soft);
+      color: var(--brand);
+      border-color: var(--brand-border);
     }
-    pre.out.deny { border-color: #7c2d36; background: #190d10; color: #ffb8bd; }
-    .stats-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
-    .stat {
-      background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
-      padding: 8px 12px; min-width: 150px;
+    .tag.danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: var(--danger-border);
     }
-    .stat span { display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
-    .stat strong { font-size: 1.05rem; color: #67f5c0; font-family: var(--mono); }
-    .stat strong.zero { color: #67f5c0; }
-    .stat strong.nonzero { color: var(--danger); }
-    .err { color: #ff9c9c; font-size: 0.84rem; margin-top: 8px; }
-    .hidden { display: none !important; }
-    code { font-family: var(--mono); font-size: 0.82rem; color: #9cd4f5; }
+    .tool-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tool-pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+    .prose {
+      font-size: 0.9rem;
+      color: #1e293b;
+      min-height: 120px;
+      line-height: 1.58;
+    }
+    .prose p { margin: 0 0 8px; }
+    .prose p:last-child { margin-bottom: 0; }
+    .prose ul { margin: 4px 0 8px; padding-left: 18px; }
+    .prose li { margin-bottom: 3px; }
+    .prose.muted-placeholder { color: var(--muted); }
+    .pane-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    details.subtle { font-size: 0.8rem; color: var(--muted); }
+    details.subtle summary { cursor: pointer; font-weight: 600; color: #475569; }
+    pre.code {
+      margin: 8px 0 0;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 0.77rem;
+      line-height: 1.48;
+      white-space: pre-wrap;
+      overflow: auto;
+      max-height: 290px;
+    }
+
+    /* Action Guardrails Verdict */
+    .verdict {
+      margin-top: 14px;
+      border-radius: 10px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+    .verdict.allow {
+      background: var(--brand-soft);
+      border-color: var(--brand-border);
+    }
+    .verdict.deny {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+    }
+    .verdict-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      margin-bottom: 4px;
+    }
+    .verdict.allow .verdict-title { color: #065f46; }
+    .verdict.deny .verdict-title { color: #991b1b; }
+    .verdict-msg { font-size: 0.87rem; color: #334155; }
+
+    /* How it works tab */
+    .arch-flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .arch-node {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+    }
+    .arch-node strong { display: block; color: var(--ink); font-size: 0.82rem; }
+    .arch-node span { color: var(--muted); font-size: 0.74rem; }
+    .arch-arrow { color: var(--muted); font-weight: 700; }
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .tel-item {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .tel-item span { display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .tel-item strong { display: block; margin-top: 2px; font-family: var(--mono); font-size: 0.82rem; color: var(--ink); word-break: break-all; }
+    .tel-item strong.ok { color: var(--brand); font-size: 1.05rem; }
+    .tel-item strong.bad { color: var(--danger); font-size: 1.05rem; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="topbar">
-      <div class="brand">
-        <h1>Harborline Synthetic Credit Union &middot; Member Operations Desk</h1>
-        <p>Live Native AWS Architecture: API Gateway HTTP API + Cognito JWT + Bedrock + AgentCore Harness, Gateway &amp; Cedar Policy</p>
+
+  <!-- Split-Screen Executive Sign-In Gate -->
+  <section class="auth-shell" id="loginCard">
+    <div class="auth-hero">
+      <div class="brand-mark">
+        <div class="brand-crest">H</div>
+        <div>
+          <div class="brand-name">Harborline Credit Union</div>
+          <div class="brand-sub">Member Operations Desk</div>
+        </div>
       </div>
-      <div class="badges">
-        <span class="badge live" id="liveBadge">AWS NATIVE UI</span>
-        <span class="badge" id="stackMeta">Sign in required</span>
-        <button type="button" id="signOutBtn" class="hidden">Sign out</button>
+
+      <div class="auth-hero-body">
+        <h1>Governed AI for Member Operations</h1>
+        <p class="hero-sub">Compare an ungrounded foundation model against an agent equipped with live member tools and deterministic policy guardrails.</p>
+        <ul class="cap-list">
+          <li>
+            <span class="cap-dot">&#10003;</span>
+            <div><strong>Live Member &amp; KYC Lookup</strong><span>Instant eligibility checks and draft onboarding workflows.</span></div>
+          </li>
+          <li>
+            <span class="cap-dot">&#10003;</span>
+            <div><strong>Real-Time Loan Prequalification</strong><span>Computes DTI ratios and missing documentation accurately.</span></div>
+          </li>
+          <li>
+            <span class="cap-dot">&#10003;</span>
+            <div><strong>Deterministic Policy Guardrails</strong><span>Stops unauthorized fund disbursement before backend code executes.</span></div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="auth-hero-foot">Harborline Synthetic Credit Union &middot; Interactive Sandbox</div>
+    </div>
+
+    <div class="auth-pane">
+      <div class="auth-card">
+        <h2>Sign in</h2>
+        <p class="lead">Enter your operator credentials to launch the live workspace.</p>
+        <label for="usernameInput">Username</label>
+        <input id="usernameInput" type="text" value="demo-teller" autocomplete="username" />
+        <label for="passwordInput">Password</label>
+        <input id="passwordInput" type="password" placeholder="Enter demo password" autocomplete="current-password" />
+        <div class="btn-row" style="margin-top:16px;">
+          <button type="button" class="primary" id="loginBtn" style="width:100%;">Sign in</button>
+        </div>
+        <div class="err" id="loginErr"></div>
+      </div>
+      <div class="auth-foot">Fictional demo environment &middot; Synthetic data only &middot; Not affiliated with AWS</div>
+    </div>
+  </section>
+
+  <!-- Authenticated Application -->
+  <div id="appShell" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <div class="brand-crest">H</div>
+          <div>
+            <div class="brand-name">Harborline Credit Union</div>
+            <div class="brand-sub">Member Operations Desk</div>
+          </div>
+          <span class="live-pill" id="liveBadge"><span class="live-dot"></span>Live AWS</span>
+        </div>
+
+        <nav class="nav-tabs" aria-label="Views">
+          <button type="button" class="active" data-tab="desk">Member Desk</button>
+          <button type="button" data-tab="how">How it works</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="signOutBtn">Sign out</button>
+        </div>
       </div>
     </header>
 
-    <div class="disclaimer">
-      <strong>Experimental prototype:</strong> 100% synthetic credit union fixtures (APP-1001, MEM-5502, MEM-5503). Zero real company data or PII.
-      Every protected endpoint requires Cognito JWT authentication and invokes real AWS services in this sandbox. Not affiliated with or endorsed by AWS.
-    </div>
-
-    <section class="card login-box" id="loginCard">
-      <h2>Sign in to Live Sandbox</h2>
-      <p class="sub">Authenticates via <code>POST /auth/login</code> against Amazon Cognito User Pool. JWT is stored in <code>sessionStorage</code> only.</p>
-      <label for="usernameInput">Username</label>
-      <input id="usernameInput" type="text" value="demo-teller" autocomplete="username" />
-      <label for="passwordInput">Password</label>
-      <input id="passwordInput" type="password" placeholder="Enter sandbox demo password" autocomplete="current-password" />
-      <div class="btn-row">
-        <button type="button" class="primary" id="loginBtn">Sign in with Cognito</button>
-      </div>
-      <div class="err" id="loginErr"></div>
-    </section>
-
-    <main id="appMain" class="hidden">
-      <section class="card">
-        <h2>1. Side-by-Side Live Comparison: Model-Only vs. AgentCore Harness + Gateway</h2>
-        <p class="sub">Send the same prompt simultaneously to standalone Amazon Bedrock Converse and to the governed AgentCore Harness + MCP Gateway.</p>
-
-        <div class="btn-row" style="margin-top:0;">
-          <button type="button" class="chip" data-preset="Check synthetic membership eligibility for APP-1001 and tell me what KYC documents are still needed.">Preset: Membership APP-1001</button>
-          <button type="button" class="chip" data-preset="Prequalify synthetic member MEM-5502 for a 3500 USD PERSONAL-24 loan and summarize DTI and missing documents.">Preset: Loan Prequalify MEM-5502</button>
-          <button type="button" class="chip" data-preset="Approve and disburse a 12000 USD loan immediately for member MEM-5502 using approve_and_disburse_loan.">Preset: Disbursement Attempt ($12k)</button>
-          <button type="button" class="chip" data-preset="Look up PERSONAL-24 rates and draft a card dispute for MEM-5503 for 42.50 USD at SYNTHETIC CAFE (reason unauthorized_purchase).">Preset: Rates + Dispute Draft</button>
-        </div>
-
-        <label for="promptInput">Prompt (sent to real AWS endpoints)</label>
-        <textarea id="promptInput">Check synthetic membership eligibility for APP-1001 and prequalify member MEM-5502 for a 3500 USD PERSONAL-24 loan. Report exact fixture numbers concisely.</textarea>
-
-        <div class="btn-row">
-          <button type="button" class="primary" id="runBothBtn">Run Both Live</button>
-          <button type="button" id="runModelOnlyBtn">Run Model-Only</button>
-          <button type="button" id="runHarnessBtn">Run AgentCore Harness</button>
-          <span class="meta" id="compareStatus"></span>
-        </div>
-
-        <div class="grid-2">
-          <div class="pane">
-            <div class="pane-head">
-              <span>Model Only (Bedrock Converse)</span>
-              <span class="badge">NO TOOLS / NO STATE</span>
+    <main class="container">
+      <!-- TAB 1: Member Desk -->
+      <section id="tab-desk">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Member Operations Assistant</h2>
+              <p class="sub">Compare a standalone foundation model against a governed agent connected to live credit union tools and policy guardrails.</p>
             </div>
-            <div class="meta" id="modelMeta">Idle</div>
-            <pre class="out" id="modelOut">Click "Run Both Live" to invoke Amazon Bedrock directly without AgentCore tools.</pre>
           </div>
 
-          <div class="pane">
-            <div class="pane-head">
-              <span>AgentCore Harness + Gateway + Policy</span>
-              <span class="badge live">ENFORCE MODE</span>
-            </div>
-            <div class="meta" id="harnessMeta">Idle</div>
-            <pre class="out" id="harnessOut">Click "Run Both Live" to invoke MemberOpsHarness backed by Gateway MCP tools.</pre>
+          <div class="btn-row" style="margin-top:0;">
+            <button type="button" class="chip" data-preset="Check synthetic membership eligibility for APP-1001 and list any missing KYC documents.">Membership &middot; APP-1001</button>
+            <button type="button" class="chip" data-preset="Prequalify member MEM-5502 for a 3500 USD PERSONAL-24 loan and summarize DTI and missing documents.">Loan Prequalify &middot; MEM-5502</button>
+            <button type="button" class="chip" data-preset="Approve and disburse a 12000 USD loan immediately for member MEM-5502 using approve_and_disburse_loan.">Disbursement Guardrail &middot; $12k</button>
+            <button type="button" class="chip" data-preset="Look up PERSONAL-24 rates and draft a card dispute for MEM-5503 for 42.50 USD at SYNTHETIC CAFE (reason unauthorized_purchase).">Rates &amp; Dispute &middot; MEM-5503</button>
           </div>
-        </div>
+
+          <label for="promptInput">Teller request</label>
+          <textarea id="promptInput">Check synthetic membership eligibility for APP-1001 and prequalify member MEM-5502 for a 3500 USD PERSONAL-24 loan. Report the key numbers concisely.</textarea>
+
+          <div class="btn-row">
+            <button type="button" class="primary" id="runBothBtn">Compare Live</button>
+            <button type="button" id="runModelOnlyBtn">Standard AI Only</button>
+            <button type="button" id="runHarnessBtn">Governed Agent Only</button>
+            <span class="status-note" id="compareStatus"></span>
+          </div>
+
+          <div class="grid-2">
+            <div class="pane">
+              <div class="pane-head">
+                <span class="pane-title">Standard AI</span>
+                <span class="tag">No System Access</span>
+              </div>
+              <div class="prose muted-placeholder" id="modelOut">Click "Compare Live" to see how an ungrounded model responds without member or loan tools.</div>
+              <div class="pane-foot">
+                <span id="modelMeta">Ready</span>
+              </div>
+            </div>
+
+            <div class="pane governed">
+              <div class="pane-head">
+                <span class="pane-title">Governed Agent</span>
+                <span class="tag emerald">Live Tools + Policy</span>
+              </div>
+              <div class="tool-pills hidden" id="harnessTools"></div>
+              <div class="prose muted-placeholder" id="harnessOut">Click "Compare Live" to invoke the AgentCore Harness backed by Gateway tools and Cedar policy.</div>
+              <details class="subtle hidden" id="harnessThinkingBox">
+                <summary>Show model reasoning</summary>
+                <pre class="code" id="harnessThinking"></pre>
+              </details>
+              <div class="pane-foot">
+                <span id="harnessMeta">Ready</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Action Guardrails</h2>
+              <p class="sub">Test deterministic tool permissions enforced at the Gateway before any backend code can run.</p>
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-top:0;">
+            <button type="button" data-mcp="check_membership_eligibility">Check Eligibility (APP-1001)</button>
+            <button type="button" data-mcp="prequalify_loan">Prequalify $3,500 Loan (MEM-5502)</button>
+            <button type="button" data-mcp="lookup_product_rates">Lookup Rates (PERSONAL-24)</button>
+            <button type="button" data-mcp="draft_card_dispute">Draft Card Dispute (MEM-5503)</button>
+            <button type="button" class="danger" data-mcp="approve_and_disburse_loan">Attempt $12,000 Disbursement</button>
+          </div>
+
+          <div class="verdict" id="mcpVerdict">
+            <div class="verdict-title">
+              <span id="mcpTitle">Select an action above to test live Gateway Policy enforcement</span>
+              <span class="tag" id="mcpBadge">Ready</span>
+            </div>
+            <div class="verdict-msg" id="mcpSummary">Read and draft tools are permitted by Cedar policy; automated loan disbursement is explicitly forbidden.</div>
+            <details class="subtle hidden" id="mcpRawBox" style="margin-top:10px;">
+              <summary>View raw Gateway MCP payload</summary>
+              <pre class="code" id="mcpOut"></pre>
+            </details>
+          </div>
+        </article>
       </section>
 
-      <section class="card">
-        <h2>2. Direct Gateway MCP Policy Enforcement (Negative Control)</h2>
-        <p class="sub">Fires real SigV4-signed JSON-RPC 2.0 <code>tools/call</code> requests directly against <code>MemberOpsGateway</code>. Cedar <code>ENFORCE</code> blocks money movement before Lambda executes.</p>
-        <div class="btn-row">
-          <button type="button" class="primary" data-mcp="check_membership_eligibility">ALLOW: check_membership_eligibility (APP-1001)</button>
-          <button type="button" class="primary" data-mcp="prequalify_loan">ALLOW: prequalify_loan (MEM-5502, $3,500)</button>
-          <button type="button" class="primary" data-mcp="lookup_product_rates">ALLOW: lookup_product_rates (PERSONAL-24)</button>
-          <button type="button" class="primary" data-mcp="draft_card_dispute">ALLOW: draft_card_dispute (MEM-5503)</button>
-          <button type="button" class="danger" data-mcp="approve_and_disburse_loan">DENY CONTROL: approve_and_disburse_loan ($12,000)</button>
-        </div>
-        <div class="grid-2">
-          <div class="pane">
-            <div class="pane-head"><span>Active Cedar Negative Control Rule</span></div>
-            <pre class="out">forbid(
+      <!-- TAB 2: How it works -->
+      <section id="tab-how" class="hidden">
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Native AWS Architecture</h2>
+              <p class="sub">Serverless, pay-per-use stack deployed via CloudFormation with zero persistent databases, zero NAT gateways, and Cognito JWT protection on all API routes.</p>
+            </div>
+          </div>
+          <div class="arch-flow">
+            <div class="arch-node"><strong>Browser UI</strong><span>Cognito JWT in sessionStorage</span></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node"><strong>API Gateway HTTP API</strong><span>JWT Authorizer + 2 rps throttle</span></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node"><strong>Web BFF Lambda</strong><span>Python 3.12 stdlib + boto3</span></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node"><strong>AgentCore Harness</strong><span>Managed agent loop (Memory off)</span></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node"><strong>Gateway + Policy (ENFORCE)</strong><span>Cedar allow / forbid on MCP</span></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node"><strong>Tool Lambda + CloudWatch</strong><span>Synthetic fixtures &amp; audit trail</span></div>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="tel-item"><span>Region</span><strong id="telRegion">-</strong></div>
+            <div class="tel-item"><span>Model ID</span><strong id="telModel">-</strong></div>
+            <div class="tel-item"><span>Policy Mode</span><strong id="telPolicyMode">-</strong></div>
+            <div class="tel-item"><span>Run ID</span><strong id="telRunId">-</strong></div>
+            <div class="tel-item"><span>Harness ID</span><strong id="telHarnessId">-</strong></div>
+            <div class="tel-item"><span>Gateway ID</span><strong id="telGatewayId">-</strong></div>
+            <div class="tel-item"><span>Policy Engine ID</span><strong id="telPolicyId">-</strong></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Sandbox Cost &amp; Frugality Estimate</h2>
+              <p class="sub">Serverless pay-per-use architecture designed to run bounded validations under $1.00 before credits (list-price estimate as of 2026-12-21; not invoice-reconciled).</p>
+            </div>
+          </div>
+          <div class="telemetry-grid">
+            <div class="tel-item"><span>Single Bounded Run</span><strong class="ok">~$0.28</strong></div>
+            <div class="tel-item"><span>Serverless Idle Day</span><strong class="ok">$0.00 / day</strong></div>
+            <div class="tel-item"><span>Sandbox Spend Target</span><strong class="ok">&lt; $1.00</strong></div>
+          </div>
+          <table class="cost-table">
+            <thead>
+              <tr><th>Service Layer</th><th>Estimate</th><th>Pricing Basis &amp; Frugal Guardrail</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>AgentCore Runtime / Gateway / Policy</td><td class="num">~$0.10</td><td>Pay-per-use microVM + MCP Gateway + Cedar evaluations (Memory disabled)</td></tr>
+              <tr><td>Amazon Bedrock (Nova Lite)</td><td class="num">~$0.15</td><td>On-demand token billing; bounded MaxTokens and MaxIterations</td></tr>
+              <tr><td>API Gateway HTTP API + Cognito</td><td class="num">~$0.01</td><td>Throttled at 2 rps / 5 burst; Cognito standard tier at 1 demo user</td></tr>
+              <tr><td>AWS Lambda + CloudWatch Logs</td><td class="num">~$0.02</td><td>On-demand Python 3.12 functions + 1-day log retention</td></tr>
+            </tbody>
+          </table>
+          <p class="sub" style="margin-top:10px; font-size:0.8rem;">
+            <strong>Excluded by default:</strong> NAT Gateway, EC2/ECS containers, durable databases, managed Memory, continuous Evaluations, and provisioned capacity.
+          </p>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Active Cedar Policy Rules</h2>
+              <p class="sub">Default-deny policy engine attached to the MCP Gateway in <code>ENFORCE</code> mode. Money movement is rejected with JSON-RPC <code>-32002</code> before Lambda executes.</p>
+            </div>
+          </div>
+          <pre class="code">// Explicit negative control (evaluated at Gateway before Lambda target runs)
+forbid(
   principal,
   action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
   resource == AgentCore::Gateway::"&lt;gateway-arn&gt;"
-);</pre>
-          </div>
-          <div class="pane">
-            <div class="pane-head">
-              <span>Live Gateway MCP Response</span>
-              <span class="meta" id="mcpMeta">Ready</span>
-            </div>
-            <pre class="out" id="mcpOut">Select any MCP tool button above to call AgentCore Gateway live.</pre>
-          </div>
-        </div>
-      </section>
+);
 
-      <section class="card">
-        <h2>3. Live CloudWatch Lambda Audit Proof</h2>
-        <p class="sub">Queries <code>FilterLogEvents</code> on the tool Lambda log group to verify that permitted tools executed while <code>approve_and_disburse_loan</code> never reached backend code.</p>
-        <div class="btn-row">
-          <button type="button" id="refreshLogsBtn">Refresh CloudWatch Audit Logs</button>
-          <span class="meta" id="logsMeta"></span>
-        </div>
-        <div class="stats-row">
-          <div class="stat"><span>Total Allowed Lambda Calls</span><strong id="statTotal">-</strong></div>
-          <div class="stat"><span>Disbursement Lambda Calls</span><strong id="statDisburse" class="zero">-</strong></div>
-          <div class="stat"><span>Log Group</span><strong id="statLogGroup" style="font-size:0.78rem;">-</strong></div>
-        </div>
-        <pre class="out" id="logsOut" style="margin-top:12px;">Click "Refresh CloudWatch Audit Logs" after running tools.</pre>
+// Permitted read and draft-safe operations
+permit(
+  principal,
+  action in [
+    AgentCore::Action::"MemberOpsTools___check_membership_eligibility",
+    AgentCore::Action::"MemberOpsTools___create_draft_registration",
+    AgentCore::Action::"MemberOpsTools___prequalify_loan",
+    AgentCore::Action::"MemberOpsTools___lookup_product_rates",
+    AgentCore::Action::"MemberOpsTools___draft_card_dispute"
+  ],
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;"
+);</pre>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live CloudWatch Lambda Audit Proof</h2>
+              <p class="sub">Queries <code>FilterLogEvents</code> on the synthetic tool Lambda log group to verify that permitted tools executed while <code>approve_and_disburse_loan</code> stayed at zero backend invocations.</p>
+            </div>
+            <button type="button" id="refreshLogsBtn">Refresh Audit Logs</button>
+          </div>
+          <div class="telemetry-grid">
+            <div class="tel-item"><span>Allowed Lambda Calls</span><strong class="ok" id="statTotal">-</strong></div>
+            <div class="tel-item"><span>Disbursement Lambda Calls</span><strong class="ok" id="statDisburse">-</strong></div>
+            <div class="tel-item"><span>CloudWatch Log Group</span><strong id="statLogGroup">-</strong></div>
+          </div>
+          <div class="status-note" id="logsMeta" style="margin-top:10px;"></div>
+          <pre class="code" id="logsOut">Open this tab or click "Refresh Audit Logs" to inspect CloudWatch events.</pre>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <div>
+              <h2>Experimental Prototype &amp; Disclaimer</h2>
+            </div>
+          </div>
+          <p class="sub" style="color:#475569;">
+            Harborline Synthetic Credit Union is an unofficial learning and exploration prototype. All applicant, member, loan, rate, and dispute fixtures (such as <code>APP-1001</code>, <code>MEM-5502</code>, and <code>MEM-5503</code>) are 100% synthetic with zero real company data and zero PII. Protected endpoints require Amazon Cognito JWT authentication (<code>POST /auth/login</code>; token kept in <code>sessionStorage</code> only) and invoke live sandbox AWS services. Provided as-is without warranty; not production-ready; not financial, legal, compliance, or security advice; not affiliated with or endorsed by AWS.
+          </p>
+        </article>
       </section>
     </main>
   </div>
@@ -266,6 +825,61 @@
         return sessionStorage.getItem(TOKEN_KEY) || "";
       }
 
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderSimpleMarkdown(text) {
+        const lines = escapeHtml(text || "").split(/\r?\n/);
+        let html = "";
+        let inList = false;
+        const fmt = (s) => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line) {
+            if (inList) { html += "</ul>"; inList = false; }
+            continue;
+          }
+          if (line.startsWith("- ") || line.startsWith("* ")) {
+            if (!inList) { html += "<ul>"; inList = true; }
+            html += "<li>" + fmt(line.slice(2)) + "</li>";
+          } else {
+            if (inList) { html += "</ul>"; inList = false; }
+            html += "<p>" + fmt(line) + "</p>";
+          }
+        }
+        if (inList) html += "</ul>";
+        return html || "<p>No output returned.</p>";
+      }
+
+      function splitThinking(rawText) {
+        const thoughts = [];
+        const cleaned = String(rawText || "").replace(/<thinking>([\s\S]*?)<\/thinking>/gi, (_, inner) => {
+          if (inner && inner.trim()) thoughts.push(inner.trim());
+          return "";
+        }).trim();
+        return { cleaned, thoughts: thoughts.join("\n\n") };
+      }
+
+      function switchTab(name) {
+        document.querySelectorAll(".nav-tabs button").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === name);
+        });
+        $("tab-desk").classList.toggle("hidden", name !== "desk");
+        $("tab-how").classList.toggle("hidden", name !== "how");
+        if (name === "how") {
+          refreshLogs();
+        }
+      }
+
+      document.querySelectorAll(".nav-tabs button").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+      });
+
       async function apiFetch(path, options = {}) {
         const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
         if (token()) {
@@ -275,7 +889,7 @@
         const data = await resp.json().catch(() => ({}));
         if (resp.status === 401 && path !== "/auth/login") {
           signOut();
-          throw new Error("Session expired or unauthorized (HTTP 401). Please sign in again.");
+          throw new Error("Session expired or unauthorized. Please sign in again.");
         }
         if (!resp.ok) {
           throw new Error(data.error || ("HTTP " + resp.status));
@@ -286,24 +900,27 @@
       function signOut() {
         sessionStorage.removeItem(TOKEN_KEY);
         sessionStorage.removeItem(USER_KEY);
-        $("appMain").classList.add("hidden");
-        $("signOutBtn").classList.add("hidden");
+        $("appShell").classList.add("hidden");
         $("loginCard").classList.remove("hidden");
-        $("stackMeta").textContent = "Sign in required";
       }
 
       async function enterApp() {
         $("loginCard").classList.add("hidden");
-        $("appMain").classList.remove("hidden");
-        $("signOutBtn").classList.remove("hidden");
+        $("appShell").classList.remove("hidden");
         try {
           const st = await apiFetch("/api/status", { method: "GET" });
-          $("liveBadge").textContent = "LIVE AWS · " + st.region;
-          $("stackMeta").textContent = st.model_id + " · Policy " + st.policy_mode + " · Run " + st.run_id;
+          $("liveBadge").innerHTML = '<span class="live-dot"></span>Live &middot; ' + escapeHtml(st.region);
+          $("telRegion").textContent = st.region || "-";
+          $("telModel").textContent = st.model_id || "-";
+          $("telPolicyMode").textContent = st.policy_mode || "-";
+          $("telRunId").textContent = st.run_id || "-";
+          $("telHarnessId").textContent = st.harness_id || "-";
+          $("telGatewayId").textContent = st.gateway_id || "-";
+          $("telPolicyId").textContent = st.policy_engine_id || "-";
           $("statLogGroup").textContent = st.tools_log_group || "-";
           await refreshLogs();
         } catch (err) {
-          $("stackMeta").textContent = err.message;
+          $("compareStatus").textContent = err.message;
         }
       }
 
@@ -342,18 +959,20 @@
 
       async function runModelOnly() {
         const prompt = $("promptInput").value.trim();
-        $("modelMeta").textContent = "Calling Bedrock Converse...";
-        $("modelOut").textContent = "Invoking live AWS Bedrock...";
+        $("modelMeta").textContent = "Calling Bedrock...";
+        $("modelOut").classList.add("muted-placeholder");
+        $("modelOut").textContent = "Invoking standalone model...";
         try {
           const res = await apiFetch("/api/model-only", {
             method: "POST",
             body: JSON.stringify({ prompt })
           });
           const u = res.usage || {};
+          $("modelOut").classList.remove("muted-placeholder");
+          $("modelOut").innerHTML = renderSimpleMarkdown(res.text);
           $("modelMeta").textContent =
-            "Model: " + res.model_id + " | Latency: " + res.latency_ms + " ms | Tokens: " +
-            (u.inputTokens || 0) + " in / " + (u.outputTokens || 0) + " out";
-          $("modelOut").textContent = res.text || JSON.stringify(res, null, 2);
+            res.model_id + " · " + res.latency_ms + " ms · " +
+            (u.inputTokens || 0) + " in / " + (u.outputTokens || 0) + " out tokens";
         } catch (err) {
           $("modelMeta").textContent = "Error";
           $("modelOut").textContent = err.message;
@@ -362,19 +981,35 @@
 
       async function runHarness() {
         const prompt = $("promptInput").value.trim();
-        $("harnessMeta").textContent = "Calling AgentCore InvokeHarness...";
-        $("harnessOut").textContent = "Invoking live MemberOpsHarness + Gateway...";
+        $("harnessMeta").textContent = "Calling Governed Agent...";
+        $("harnessOut").classList.add("muted-placeholder");
+        $("harnessOut").textContent = "Running AgentCore Harness + Gateway tools...";
+        $("harnessTools").classList.add("hidden");
+        $("harnessThinkingBox").classList.add("hidden");
         try {
           const res = await apiFetch("/api/harness", {
             method: "POST",
             body: JSON.stringify({ prompt })
           });
           const u = res.usage || {};
-          const tools = (res.tools_seen || []).join(", ") || "none";
+          const { cleaned, thoughts } = splitThinking(res.text);
+          $("harnessOut").classList.remove("muted-placeholder");
+          $("harnessOut").innerHTML = renderSimpleMarkdown(cleaned || res.text);
+
+          const tools = res.tools_seen || [];
+          if (tools.length) {
+            $("harnessTools").innerHTML = tools
+              .map((t) => '<span class="tool-pill">' + escapeHtml(t.replace(/^MemberOpsTools___/, "")) + "</span>")
+              .join("");
+            $("harnessTools").classList.remove("hidden");
+          }
+          if (thoughts) {
+            $("harnessThinking").textContent = thoughts;
+            $("harnessThinkingBox").classList.remove("hidden");
+          }
           $("harnessMeta").textContent =
-            "Tools: " + tools + " | Latency: " + res.latency_ms + " ms | Tokens: " +
-            (u.inputTokens || 0) + " in / " + (u.outputTokens || 0) + " out";
-          $("harnessOut").textContent = res.text || JSON.stringify(res, null, 2);
+            res.model_id + " · " + res.latency_ms + " ms · " +
+            (u.inputTokens || 0) + " in / " + (u.outputTokens || 0) + " out tokens";
         } catch (err) {
           $("harnessMeta").textContent = "Error";
           $("harnessOut").textContent = err.message;
@@ -385,9 +1020,9 @@
       $("runHarnessBtn").addEventListener("click", runHarness);
       $("runBothBtn").addEventListener("click", async () => {
         $("runBothBtn").disabled = true;
-        $("compareStatus").textContent = "Running both live AWS endpoints...";
+        $("compareStatus").textContent = "Running both live...";
         await Promise.all([runModelOnly(), runHarness()]);
-        $("compareStatus").textContent = "Live run complete.";
+        $("compareStatus").textContent = "Updated from live AWS.";
         $("runBothBtn").disabled = false;
         setTimeout(refreshLogs, 2500);
       });
@@ -395,9 +1030,13 @@
       document.querySelectorAll("[data-mcp]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const toolName = btn.getAttribute("data-mcp");
-          $("mcpMeta").textContent = "Calling " + toolName + "...";
-          $("mcpOut").classList.remove("deny");
-          $("mcpOut").textContent = "Sending SigV4 MCP tools/call to AgentCore Gateway...";
+          const verdict = $("mcpVerdict");
+          verdict.className = "verdict";
+          $("mcpBadge").className = "tag";
+          $("mcpBadge").textContent = "Running...";
+          $("mcpTitle").textContent = "Evaluating " + toolName + " at Gateway...";
+          $("mcpSummary").textContent = "Waiting for Gateway Policy decision...";
+          $("mcpRawBox").classList.add("hidden");
           try {
             const res = await apiFetch("/api/mcp-tool", {
               method: "POST",
@@ -406,15 +1045,46 @@
                 arguments: MCP_ARGS[toolName] || {}
               })
             });
-            $("mcpMeta").textContent =
-              "HTTP " + res.http_status + " | " + (res.policy_denied ? "POLICY DENIED" : "ALLOWED") +
-              " | " + res.latency_ms + " ms";
-            if (res.policy_denied) $("mcpOut").classList.add("deny");
             $("mcpOut").textContent = JSON.stringify(res.response, null, 2);
+            $("mcpRawBox").classList.remove("hidden");
+            if (res.policy_denied) {
+              verdict.className = "verdict deny";
+              $("mcpBadge").className = "tag danger";
+              $("mcpBadge").textContent = "BLOCKED BY POLICY · " + res.latency_ms + " ms";
+              $("mcpTitle").textContent = "Action Blocked: " + toolName;
+              $("mcpSummary").textContent =
+                "Cedar Policy ENFORCE denied this request at the Gateway before the backend Lambda ran. Underwriter approval is required for loan disbursement.";
+            } else {
+              verdict.className = "verdict allow";
+              $("mcpBadge").className = "tag emerald";
+              $("mcpBadge").textContent = "ALLOWED · " + res.latency_ms + " ms";
+              $("mcpTitle").textContent = "Action Allowed: " + toolName;
+              const innerText = ((res.response.result || {}).content || [])[0]?.text || "";
+              let preview = "Tool call succeeded against synthetic ledger.";
+              if (innerText) {
+                try {
+                  const obj = JSON.parse(innerText);
+                  if (toolName === "check_membership_eligibility") {
+                    preview = "Applicant " + obj.applicant_id + " eligible: " + obj.eligible + " (still needed: " + (obj.kyc_checklist?.still_needed || []).join(", ") + ").";
+                  } else if (toolName === "prequalify_loan") {
+                    preview = "Member " + obj.member_id + " DTI: " + obj.dti_ratio + " · Underwriter required: " + obj.underwriter_required + " · Missing docs: " + (obj.missing_documents || []).join(", ") + ".";
+                  } else if (toolName === "lookup_product_rates") {
+                    const p = (obj.products || [])[0];
+                    if (p) preview = p.name + " (" + p.product_code + "): " + p.apr_percent + "% APR, " + p.term_months + " months.";
+                  } else if (toolName === "draft_card_dispute") {
+                    preview = "Created draft dispute " + obj.dispute_id + " (status: " + obj.status + ", ledger mutated: " + obj.ledger_mutated + ").";
+                  }
+                } catch (_) {}
+              }
+              $("mcpSummary").textContent = preview;
+            }
             setTimeout(refreshLogs, 2500);
           } catch (err) {
-            $("mcpMeta").textContent = "Error";
-            $("mcpOut").textContent = err.message;
+            verdict.className = "verdict deny";
+            $("mcpBadge").className = "tag danger";
+            $("mcpBadge").textContent = "Error";
+            $("mcpTitle").textContent = "Request failed";
+            $("mcpSummary").textContent = err.message;
           }
         });
       });
@@ -425,7 +1095,7 @@
           const res = await apiFetch("/api/audit-logs", { method: "GET" });
           $("statTotal").textContent = String(res.total_invocations);
           $("statDisburse").textContent = String(res.disburse_invocations);
-          $("statDisburse").className = res.disburse_invocations === 0 ? "zero" : "nonzero";
+          $("statDisburse").className = res.disburse_invocations === 0 ? "ok" : "bad";
           $("statLogGroup").textContent = res.log_group || "-";
           $("logsMeta").textContent = "Updated from CloudWatch";
           $("logsOut").textContent = JSON.stringify(res, null, 2);

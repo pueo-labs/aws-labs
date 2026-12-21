@@ -16,8 +16,8 @@ Bedrock supplies model inference. AgentCore supplies what surrounds it: managed 
 
 | Stage | Live evidence |
 | --- | --- |
-| Live AWS Web UI: Model-Only vs. AgentCore Harness + Gateway | ![Live AWS side-by-side comparison](docs/screenshots/01-live-aws-comparison.png) |
-| Live AWS Web UI: Gateway Cedar Policy DENY (-32002) & CloudWatch 0-disbursement proof | ![Live AWS policy deny and audit logs](docs/screenshots/02-live-aws-policy-deny.png) |
+| Live AWS Web UI (Member Desk): Model-Only vs. AgentCore Harness + Policy Guardrails | ![Live AWS side-by-side comparison](docs/screenshots/01-live-aws-comparison.png) |
+| Live AWS Web UI (How it works): Architecture, Cost Estimate, Cedar Policy & CloudWatch Proof | ![Live AWS policy deny and audit logs](docs/screenshots/02-live-aws-policy-deny.png) |
 | Live sandbox validation receipt (`us-west-2`, 11/11 checks passed) | ![Live sandbox validation receipt](docs/screenshots/03-live-sandbox-validation.png) |
 | Live destroy & inventory verification (`clean: true`) | ![Live destroy verified receipt](docs/screenshots/04-live-destroy-verified.png) |
 
