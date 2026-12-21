@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AWS Labs catalog (offline preview)</title>
+  <style>
+    :root {
+      --ink: #1a2332;
+      --muted: #5a6577;
+      --paper: #f3f6f4;
+      --accent: #0f6b5c;
+      --line: #c5d0c9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #d7ebe4 0%, transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, #e7eef6 0%, transparent 50%),
+        var(--paper);
+      min-height: 100vh;
+    }
+    main { max-width: 720px; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+    h1 { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.8rem, 4vw, 2.4rem); margin: 0 0 0.5rem; }
+    p { color: var(--muted); line-height: 1.55; }
+    .banner {
+      display: inline-block;
+      font-size: 0.75rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #7a4b00;
+      background: #ffe8b8;
+      border: 1px solid #f0c56c;
+      padding: 0.25rem 0.55rem;
+      margin-bottom: 1rem;
+    }
+    a.lab {
+      display: block;
+      margin-top: 1.25rem;
+      padding: 1rem 1.1rem;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.7);
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+    a.lab:hover { border-color: var(--accent); transform: translateY(-1px); }
+    a.lab strong { color: var(--accent); }
+    .status { font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="banner">Simulated offline preview · no AWS account · no network requests required</div>
+    <h1>AWS Labs catalog</h1>
+    <p>Account-free static previews. Live sandbox applies stay in each lab's scripts; see each lab's README for its verified status and receipts.</p>
+    <a class="lab" href="./agentcore-member-services/">
+      <strong>AgentCore: Credit Union Member Operations Sandbox</strong>
+      <div class="status">Live verified (2026-12-21, us-west-2) · static preview below</div>
+      <p>Harness + Gateway + Policy ENFORCE over synthetic membership, loan, and dispute tools.</p>
+    </a>
+    <a class="lab" href="../labs/agentcore/README.md">
+      <strong>AgentCore: equipment checkout desk</strong>
+      <div class="status">Planned</div>
+      <p>Companion planned lab (README). Preview UI not shipped yet.</p>
+    </a>
+  </main>
+</body>
+</html>

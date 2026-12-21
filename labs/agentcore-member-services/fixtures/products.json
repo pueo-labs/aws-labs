@@ -1,0 +1,34 @@
+{
+  "products": [
+    {
+      "product_code": "PERSONAL-24",
+      "name": "Personal Loan 24 Month",
+      "apr_percent": 9.75,
+      "term_months": 24,
+      "min_amount_usd": 1000,
+      "max_amount_usd": 25000
+    },
+    {
+      "product_code": "AUTO-60",
+      "name": "Auto Loan 60 Month",
+      "apr_percent": 6.49,
+      "term_months": 60,
+      "min_amount_usd": 5000,
+      "max_amount_usd": 45000
+    },
+    {
+      "product_code": "SHARE-CERT-12",
+      "name": "12 Month Share Certificate",
+      "apy_percent": 4.15,
+      "term_months": 12,
+      "min_amount_usd": 500,
+      "max_amount_usd": null
+    }
+  ],
+  "dispute_reason_codes": [
+    "unauthorized_purchase",
+    "duplicate_charge",
+    "goods_not_received",
+    "incorrect_amount"
+  ]
+}

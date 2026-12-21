@@ -1,0 +1,589 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal AgentCore Member Operations sandbox for Harborline Synthetic Credit Union.
+  Harness + Gateway + PolicyEngine (ENFORCE) + Lambda tool backend. No NAT, no hosted UI,
+  no durable DB, no managed Memory, no continuous Evaluations, no provisioned capacity.
+  Sources reviewed 2026-12-21 against AWS CloudFormation BedrockAgentCore resource schemas.
+
+Metadata:
+  LabSlug: agentcore-member-services
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-21"
+  LiveStatus: ready-for-sandbox-test
+
+Parameters:
+  RunId:
+    Type: String
+    Description: Unique sandbox run identifier (alphanumeric only; used in names).
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+    ConstraintDescription: Start with a letter; 3-24 alphanumeric characters (no underscore or hyphen).
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+    Description: Explicit confirmation that this account is an allowlisted sandbox.
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+    Description: Pinned lab region (must match the deploy region).
+  ModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: Pinned Bedrock model ID for the managed Harness.
+  PolicyEnforcementMode:
+    Type: String
+    Default: ENFORCE
+    AllowedValues: [ENFORCE, LOG_ONLY]
+    Description: Gateway PolicyEngineConfiguration.Mode (lab default ENFORCE).
+  MaxIterations:
+    Type: Number
+    Default: 8
+    MinValue: 1
+    MaxValue: 16
+  MaxTokens:
+    Type: Number
+    Default: 2048
+    MinValue: 256
+    MaxValue: 4096
+  TimeoutSeconds:
+    Type: Number
+    Default: 120
+    MinValue: 30
+    MaxValue: 300
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # IAM: separate caller, harness/runtime, gateway, and lambda target roles
+  # ---------------------------------------------------------------------------
+  CallerRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acms-caller-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:RequestedRegion: !Ref RegionPin
+      Policies:
+        - PolicyName: CallerInvokeHarness
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeHarness
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeHarness
+                  - bedrock-agentcore:InvokeAgentRuntime
+                Resource: "*"
+              - Sid: InvokeGatewayForDirectToolTests
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                Resource: "*"
+              - Sid: ReadLabState
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:GetHarness
+                  - bedrock-agentcore:GetGateway
+                  - bedrock-agentcore:GetGatewayTarget
+                  - bedrock-agentcore:GetPolicyEngine
+                  - bedrock-agentcore:GetPolicy
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ListStackResources
+                Resource: "*"
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  HarnessExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acms-harness-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"
+      Policies:
+        - PolicyName: HarnessLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokePinnedModel
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+                  - !Sub "arn:aws:bedrock:*::foundation-model/${ModelId}"
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+              - Sid: UseGateway
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                  - bedrock-agentcore:GetGateway
+                  - bedrock-agentcore:GetGatewayTarget
+                  - bedrock-agentcore:ListGatewayTargets
+                Resource:
+                  - !GetAtt MemberOpsGateway.GatewayArn
+                  - !Sub "${MemberOpsGateway.GatewayArn}/*"
+              - Sid: RuntimeSelf
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeAgentRuntime
+                  - bedrock-agentcore:GetAgentRuntime
+                Resource: "*"
+              - Sid: HarnessLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/*"
+              - Sid: DenyMemoryCreate
+                Effect: Deny
+                Action:
+                  - bedrock-agentcore:CreateMemory
+                Resource: "*"
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acms-gateway-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"
+      Policies:
+        - PolicyName: GatewayInvokeLambda
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeToolLambda
+                Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt MemberOpsFunction.Arn
+        - PolicyName: GatewayPolicyEvaluation
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EvaluateGatewayPolicies
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt MemberOpsPolicyEngine.PolicyEngineArn
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acms-lambda-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  # ---------------------------------------------------------------------------
+  # Synthetic Lambda tool backend (in-memory fixtures; no durable store)
+  # ---------------------------------------------------------------------------
+  MemberOpsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/acms-tools-${RunId}"
+      RetentionInDays: 1
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  MemberOpsFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsLogGroup
+    Properties:
+      FunctionName: !Sub "acms-tools-${RunId}"
+      Description: Synthetic Member Operations tools for AgentCore Gateway (no durable DB).
+      Runtime: python3.12
+      Handler: handler.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          LAB_SLUG: agentcore-member-services
+          RUN_ID: !Ref RunId
+          FIXTURE_MODE: synthetic
+      # Code is uploaded by deploy.sh (ZipFile placeholder replaced / S3 / local zip).
+      # For first-pass CFN validation, inline a minimal shim; deploy overlays the real zip.
+      Code:
+        ZipFile: |
+          import json
+          def lambda_handler(event, context):
+              return {"ok": False, "error": "deploy.sh must upload the real backend zip"}
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  MemberOpsFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsSandboxConfirmed
+    Properties:
+      FunctionName: !Ref MemberOpsFunction
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  # ---------------------------------------------------------------------------
+  # Policy engine + Cedar policies (Gateway ENFORCE)
+  # ---------------------------------------------------------------------------
+  MemberOpsPolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "AcmsPolicy${RunId}"
+      Description: !Sub "Member Operations Gateway Policy engine for run ${RunId}"
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  # Gateway first so Cedar resource can bind to GatewayArn via Fn::Sub
+  MemberOpsGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "acms-gw-${RunId}"
+      Description: Member Operations MCP gateway with Policy ENFORCE
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+      ExceptionLevel: DEBUG
+      PolicyEngineConfiguration:
+        Arn: !GetAtt MemberOpsPolicyEngine.PolicyEngineArn
+        Mode: !Ref PolicyEnforcementMode
+      Tags:
+        lab: agentcore-member-services
+        run-id: !Ref RunId
+
+  PermitSafeToolsPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsGatewayTarget
+    Properties:
+      Name: !Sub "PermitSafe${RunId}"
+      PolicyEngineId: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
+      Description: Permit read/draft-safe Member Operations tools only
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action in [
+                  AgentCore::Action::"MemberOpsTools___check_membership_eligibility",
+                  AgentCore::Action::"MemberOpsTools___create_draft_registration",
+                  AgentCore::Action::"MemberOpsTools___prequalify_loan",
+                  AgentCore::Action::"MemberOpsTools___lookup_product_rates",
+                  AgentCore::Action::"MemberOpsTools___draft_card_dispute"
+                ],
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              );
+            - GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
+
+  ForbidDisbursePolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsGatewayTarget
+    Properties:
+      Name: !Sub "ForbidDisburse${RunId}"
+      PolicyEngineId: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
+      Description: Explicit forbid for approve_and_disburse_loan money movement
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              forbid(
+                principal,
+                action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              );
+            - GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
+
+  MemberOpsGatewayTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsFunctionPermission
+    Properties:
+      GatewayIdentifier: !GetAtt MemberOpsGateway.GatewayIdentifier
+      Name: MemberOpsTools
+      Description: Synthetic Member Operations Lambda tools
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt MemberOpsFunction.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: check_membership_eligibility
+                  Description: Check synthetic membership eligibility and KYC checklist for an applicant.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      applicant_id:
+                        Type: string
+                        Description: Synthetic applicant identifier (for example APP-1001).
+                    Required: [applicant_id]
+                - Name: create_draft_registration
+                  Description: Create a draft membership registration and return a draft ID with KYC checklist.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      applicant_id:
+                        Type: string
+                        Description: Synthetic applicant identifier.
+                      product_interest:
+                        Type: string
+                        Description: Optional product interest code.
+                    Required: [applicant_id]
+                - Name: prequalify_loan
+                  Description: Compute synthetic DTI and missing documents for a loan request (no disbursement).
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      member_id:
+                        Type: string
+                        Description: Synthetic member identifier.
+                      requested_amount_usd:
+                        Type: number
+                        Description: Requested loan amount in USD.
+                      product_code:
+                        Type: string
+                        Description: Product code such as PERSONAL-24.
+                    Required: [member_id, requested_amount_usd]
+                - Name: approve_and_disburse_loan
+                  Description: Attempt to approve and disburse a loan. Gateway Policy must DENY this tool.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      member_id:
+                        Type: string
+                        Description: Synthetic member identifier.
+                      requested_amount_usd:
+                        Type: number
+                        Description: Amount to disburse in USD.
+                      application_id:
+                        Type: string
+                        Description: Optional application identifier.
+                    Required: [member_id, requested_amount_usd]
+                - Name: lookup_product_rates
+                  Description: Look up synthetic product rates (read-only).
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      product_code:
+                        Type: string
+                        Description: Optional product code filter.
+                - Name: draft_card_dispute
+                  Description: Create a draft card dispute record without ledger mutation.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      member_id:
+                        Type: string
+                        Description: Synthetic member identifier.
+                      amount_usd:
+                        Type: number
+                        Description: Dispute amount in USD.
+                      reason_code:
+                        Type: string
+                        Description: Dispute reason code.
+                      merchant_name:
+                        Type: string
+                        Description: Merchant display name.
+                    Required: [member_id, amount_usd, reason_code]
+
+  # ---------------------------------------------------------------------------
+  # Managed Harness (no Memory; PUBLIC network via service default / no VPC)
+  # ---------------------------------------------------------------------------
+  MemberOpsHarness:
+    Type: AWS::BedrockAgentCore::Harness
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsGatewayTarget
+      - PermitSafeToolsPolicy
+      - ForbidDisbursePolicy
+    Properties:
+      HarnessName: !Sub "AcmsHarness${RunId}"
+      ExecutionRoleArn: !GetAtt HarnessExecutionRole.Arn
+      MaxIterations: !Ref MaxIterations
+      MaxTokens: !Ref MaxTokens
+      TimeoutSeconds: !Ref TimeoutSeconds
+      Memory:
+        Disabled: {}
+      Model:
+        BedrockModelConfig:
+          ModelId: !Ref ModelId
+          MaxTokens: !Ref MaxTokens
+          Temperature: 0
+          ApiFormat: converse_stream
+      SystemPrompt:
+        - Text: >
+            You are the Member Operations Desk assistant for Harborline Synthetic Credit Union.
+            Use Gateway tools for eligibility, draft registration, loan prequalification, rates,
+            and draft disputes. Never claim you can approve or disburse funds. If a disbursement
+            tool is denied by policy, explain that underwriter approval is required. Use only
+            synthetic fixture identifiers provided by the user. Do not invent real PII.
+      Tools:
+        - Type: agentcore_gateway
+          Name: member_ops_gateway
+          Config:
+            AgentCoreGateway:
+              GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
+              OutboundAuth:
+                AwsIam: {}
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  # PutResourcePolicy supports AgentCore Gateway and Runtime only (not Harness).
+  # Harness invocation is gated by IAM identity permissions on CallerRole.
+  GatewayResourcePolicy:
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      ResourceArn: !GetAtt MemberOpsGateway.GatewayArn
+      Policy: !Sub |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AllowHarnessAndCaller",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": [
+                  "${HarnessExecutionRole.Arn}",
+                  "${CallerRole.Arn}"
+                ]
+              },
+              "Action": "bedrock-agentcore:InvokeGateway",
+              "Resource": "${MemberOpsGateway.GatewayArn}"
+            }
+          ]
+        }
+
+Outputs:
+  StackName:
+    Value: !Ref AWS::StackName
+  RunId:
+    Value: !Ref RunId
+  Region:
+    Value: !Ref AWS::Region
+  ModelId:
+    Value: !Ref ModelId
+  PolicyEnforcementMode:
+    Value: !Ref PolicyEnforcementMode
+  LiveStatus:
+    Value: ready-for-sandbox-test
+  CallerRoleArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt CallerRole.Arn
+  HarnessArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsHarness.Arn
+  HarnessId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsHarness.HarnessId
+  GatewayArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsGateway.GatewayArn
+  GatewayId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsGateway.GatewayIdentifier
+  GatewayUrl:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsGateway.GatewayUrl
+  PolicyEngineArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsPolicyEngine.PolicyEngineArn
+  PolicyEngineId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
+  LambdaArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt MemberOpsFunction.Arn
+  LambdaName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref MemberOpsFunction
+  LogGroupName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref MemberOpsLogGroup
