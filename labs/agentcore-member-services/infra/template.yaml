@@ -1,8 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Frugal AgentCore Member Operations sandbox for Harborline Synthetic Credit Union.
-  Harness + Gateway + PolicyEngine (ENFORCE) + Lambda tool backend. No NAT, no hosted UI,
-  no durable DB, no managed Memory, no continuous Evaluations, no provisioned capacity.
+  Harness + Gateway + PolicyEngine (ENFORCE) + Lambda tool backend + Cognito-protected
+  API Gateway HTTP API Web BFF. No NAT, no EC2/ECS, no durable DB, no managed Memory,
+  no continuous Evaluations, no provisioned capacity.
   Sources reviewed 2026-12-21 against AWS CloudFormation BedrockAgentCore resource schemas.
 
 Metadata:
@@ -516,7 +517,7 @@ Resources:
           Value: !Ref RunId
 
   # PutResourcePolicy supports AgentCore Gateway and Runtime only (not Harness).
-  # Harness invocation is gated by IAM identity permissions on CallerRole.
+  # Harness invocation is gated by IAM identity permissions on CallerRole and WebAppExecutionRole.
   GatewayResourcePolicy:
     Type: AWS::BedrockAgentCore::ResourcePolicy
     Condition: IsSandboxConfirmed
@@ -532,7 +533,8 @@ Resources:
               "Principal": {
                 "AWS": [
                   "${HarnessExecutionRole.Arn}",
-                  "${CallerRole.Arn}"
+                  "${CallerRole.Arn}",
+                  "${WebAppExecutionRole.Arn}"
                 ]
               },
               "Action": "bedrock-agentcore:InvokeGateway",
@@ -540,6 +542,277 @@ Resources:
             }
           ]
         }
+
+  # ---------------------------------------------------------------------------
+  # Native AWS Web App: Cognito JWT + API Gateway HTTP API + Serverless Web BFF
+  # ---------------------------------------------------------------------------
+  DemoUserPool:
+    Type: AWS::Cognito::UserPool
+    Condition: IsSandboxConfirmed
+    Properties:
+      UserPoolName: !Sub "acms-users-${RunId}"
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+      UserPoolTags:
+        lab: agentcore-member-services
+        run-id: !Ref RunId
+
+  DemoUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: IsSandboxConfirmed
+    Properties:
+      ClientName: !Sub "acms-web-${RunId}"
+      UserPoolId: !Ref DemoUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+
+  WebAppExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acms-webapp-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: WebAppInvokeLab
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokePinnedModelOnly
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+                  - !Sub "arn:aws:bedrock:*::foundation-model/${ModelId}"
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+              - Sid: InvokeLabHarness
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeHarness
+                  - bedrock-agentcore:InvokeAgentRuntime
+                Resource:
+                  - !GetAtt MemberOpsHarness.Arn
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/*"
+              - Sid: InvokeLabGateway
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                Resource: !GetAtt MemberOpsGateway.GatewayArn
+              - Sid: ReadToolsAuditLogs
+                Effect: Allow
+                Action:
+                  - logs:FilterLogEvents
+                Resource:
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${MemberOpsLogGroup}"
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${MemberOpsLogGroup}:*"
+              - Sid: CognitoSignIn
+                Effect: Allow
+                Action:
+                  - cognito-idp:InitiateAuth
+                Resource: !GetAtt DemoUserPool.Arn
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  MemberOpsWebLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/acms-webapp-${RunId}"
+      RetentionInDays: 1
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  MemberOpsWebFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsWebLogGroup
+    Properties:
+      FunctionName: !Sub "acms-webapp-${RunId}"
+      Description: Native AWS serverless Web UI and authenticated BFF for AgentCore Member Ops.
+      Runtime: python3.12
+      Handler: web_handler.lambda_handler
+      Role: !GetAtt WebAppExecutionRole.Arn
+      Timeout: 29
+      MemorySize: 256
+      Environment:
+        Variables:
+          LAB_SLUG: agentcore-member-services
+          RUN_ID: !Ref RunId
+          MODEL_ID: !Ref ModelId
+          POLICY_MODE: !Ref PolicyEnforcementMode
+          HARNESS_ARN: !GetAtt MemberOpsHarness.Arn
+          HARNESS_ID: !GetAtt MemberOpsHarness.HarnessId
+          GATEWAY_ARN: !GetAtt MemberOpsGateway.GatewayArn
+          GATEWAY_ID: !GetAtt MemberOpsGateway.GatewayIdentifier
+          GATEWAY_URL: !GetAtt MemberOpsGateway.GatewayUrl
+          POLICY_ENGINE_ID: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
+          TOOLS_LOG_GROUP: !Ref MemberOpsLogGroup
+          COGNITO_CLIENT_ID: !Ref DemoUserPoolClient
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"statusCode": 503, "body": "deploy.py must upload the web app zip"}
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
+  WebHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "acms-api-${RunId}"
+      Description: Frugal Cognito-protected HTTP API for AgentCore Member Operations Web UI.
+      ProtocolType: HTTP
+      Tags:
+        lab: agentcore-member-services
+        run-id: !Ref RunId
+
+  CognitoJwtAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      AuthorizerType: JWT
+      Name: CognitoJwt
+      IdentitySource:
+        - "$request.header.Authorization"
+      JwtConfiguration:
+        Issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${DemoUserPool}"
+        Audience:
+          - !Ref DemoUserPoolClient
+
+  WebLambdaIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt MemberOpsWebFunction.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 29000
+
+  RouteRoot:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "GET /"
+      AuthorizationType: NONE
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteAuthLogin:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "POST /auth/login"
+      AuthorizationType: NONE
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteApiStatus:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "GET /api/status"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteApiModelOnly:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "POST /api/model-only"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteApiHarness:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "POST /api/harness"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteApiMcp:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "POST /api/mcp-tool"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  RouteApiAuditLogs:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      RouteKey: "GET /api/audit-logs"
+      AuthorizationType: JWT
+      AuthorizerId: !Ref CognitoJwtAuthorizer
+      Target: !Sub "integrations/${WebLambdaIntegration}"
+
+  WebHttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: IsSandboxConfirmed
+    Properties:
+      ApiId: !Ref WebHttpApi
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 2
+      Tags:
+        lab: agentcore-member-services
+        run-id: !Ref RunId
+
+  WebAppApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsSandboxConfirmed
+    Properties:
+      FunctionName: !Ref MemberOpsWebFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebHttpApi}/*/*"
 
 Outputs:
   StackName:
@@ -587,3 +860,21 @@ Outputs:
   LogGroupName:
     Condition: IsSandboxConfirmed
     Value: !Ref MemberOpsLogGroup
+  WebAppUrl:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt WebHttpApi.ApiEndpoint
+  WebApiId:
+    Condition: IsSandboxConfirmed
+    Value: !Ref WebHttpApi
+  WebLambdaName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref MemberOpsWebFunction
+  WebLogGroupName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref MemberOpsWebLogGroup
+  UserPoolId:
+    Condition: IsSandboxConfirmed
+    Value: !Ref DemoUserPool
+  UserPoolClientId:
+    Condition: IsSandboxConfirmed
+    Value: !Ref DemoUserPoolClient

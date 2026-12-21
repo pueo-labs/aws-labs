@@ -109,48 +109,66 @@ def destroy_stack(run_id: str, region: str = "", skip_verify: bool = False, reda
         _run_aws(["cloudformation", "describe-stacks", "--stack-name", sname, "--region", eff_region]),
     )
 
-    # 2. Lambda function
-    lambda_name = outputs.get("lambda_name")
-    if lambda_name:
-        record_absent(
-            "AWS::Lambda::Function",
-            lambda_name,
-            _run_aws(["lambda", "get-function", "--function-name", lambda_name, "--region", eff_region]),
-        )
+    # 2. Lambda functions & CloudWatch Log Groups (tools + web app)
+    for fn_name in (outputs.get("lambda_name"), outputs.get("web_lambda_name")):
+        if fn_name:
+            record_absent(
+                "AWS::Lambda::Function",
+                fn_name,
+                _run_aws(["lambda", "get-function", "--function-name", fn_name, "--region", eff_region]),
+            )
 
-    # 3. Lambda CloudWatch Log Group
-    log_group = outputs.get("log_group_name") or (f"/aws/lambda/{lambda_name}" if lambda_name else "")
-    if log_group:
-        lg_proc = _run_aws(
-            [
-                "logs",
-                "describe-log-groups",
-                "--log-group-name-prefix",
-                log_group,
-                "--region",
-                eff_region,
-                "--output",
-                "json",
-            ]
-        )
-        lg_absent = False
-        if lg_proc.returncode == 0:
-            groups = json.loads(lg_proc.stdout).get("logGroups", [])
-            present = any(g.get("logGroupName") == log_group for g in groups)
-            lg_absent = not present
-            if present:
-                remaining.append({"type": "AWS::Logs::LogGroup", "id": log_group})
-        else:
-            remaining.append({"type": "AWS::Logs::LogGroup", "id": log_group, "error": lg_proc.stderr.strip()})
-        checks.append({"type": "AWS::Logs::LogGroup", "resource": log_group, "absent": lg_absent})
+    for lg_name in (
+        outputs.get("log_group_name") or (f"/aws/lambda/{outputs.get('lambda_name')}" if outputs.get("lambda_name") else ""),
+        outputs.get("web_log_group_name") or (f"/aws/lambda/{outputs.get('web_lambda_name')}" if outputs.get("web_lambda_name") else ""),
+    ):
+        if lg_name:
+            lg_proc = _run_aws(
+                [
+                    "logs",
+                    "describe-log-groups",
+                    "--log-group-name-prefix",
+                    lg_name,
+                    "--region",
+                    eff_region,
+                    "--output",
+                    "json",
+                ]
+            )
+            lg_absent = False
+            if lg_proc.returncode == 0:
+                groups = json.loads(lg_proc.stdout).get("logGroups", [])
+                present = any(g.get("logGroupName") == lg_name for g in groups)
+                lg_absent = not present
+                if present:
+                    remaining.append({"type": "AWS::Logs::LogGroup", "id": lg_name})
+            else:
+                remaining.append({"type": "AWS::Logs::LogGroup", "id": lg_name, "error": lg_proc.stderr.strip()})
+            checks.append({"type": "AWS::Logs::LogGroup", "resource": lg_name, "absent": lg_absent})
 
-    # 4. IAM roles
+    # 3. IAM roles
     for item in inv.get("stack_resources", []):
         if item.get("Type") == "AWS::IAM::Role" and item.get("PhysicalId"):
             role = item["PhysicalId"]
             record_absent("AWS::IAM::Role", role, _run_aws(["iam", "get-role", "--role-name", role]))
 
-    # 5. AgentCore Harness, Gateway, PolicyEngine
+    # 4. API Gateway HTTP API & Cognito User Pool
+    web_api_id = outputs.get("web_api_id")
+    if web_api_id:
+        record_absent(
+            "AWS::ApiGatewayV2::Api",
+            web_api_id,
+            _run_aws(["apigatewayv2", "get-api", "--api-id", web_api_id, "--region", eff_region]),
+        )
+    user_pool_id = outputs.get("user_pool_id")
+    if user_pool_id:
+        record_absent(
+            "AWS::Cognito::UserPool",
+            user_pool_id,
+            _run_aws(["cognito-idp", "describe-user-pool", "--user-pool-id", user_pool_id, "--region", eff_region]),
+        )
+
+    # 5. AgentCore Harness, Gateway, PolicyEngine + service-created Harness log group
     harness_id = outputs.get("harness_id")
     if harness_id:
         record_absent(
@@ -160,6 +178,41 @@ def destroy_stack(run_id: str, region: str = "", skip_verify: bool = False, reda
                 ["bedrock-agentcore-control", "get-harness", "--harness-id", harness_id, "--region", eff_region]
             ),
         )
+        # Clean up service-created runtime log group for this run's Harness if present.
+        prefix = f"/aws/bedrock-agentcore/runtimes/harness_{harness_id.split('-')[0]}"
+        hl_proc = _run_aws(
+            [
+                "logs",
+                "describe-log-groups",
+                "--log-group-name-prefix",
+                prefix,
+                "--region",
+                eff_region,
+                "--output",
+                "json",
+            ]
+        )
+        if hl_proc.returncode == 0:
+            for g in json.loads(hl_proc.stdout).get("logGroups", []):
+                gname = g.get("logGroupName", "")
+                if gname:
+                    _run_aws(["logs", "delete-log-group", "--log-group-name", gname, "--region", eff_region])
+            recheck = _run_aws(
+                [
+                    "logs",
+                    "describe-log-groups",
+                    "--log-group-name-prefix",
+                    prefix,
+                    "--region",
+                    eff_region,
+                    "--output",
+                    "json",
+                ]
+            )
+            still = json.loads(recheck.stdout).get("logGroups", []) if recheck.returncode == 0 else []
+            checks.append({"type": "AWS::Logs::LogGroup(AgentCore)", "resource": f"{prefix}*", "absent": len(still) == 0})
+            if still:
+                remaining.append({"type": "AWS::Logs::LogGroup(AgentCore)", "id": still[0]["logGroupName"]})
     gateway_id = outputs.get("gateway_id")
     if gateway_id:
         record_absent(
