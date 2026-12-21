@@ -287,7 +287,27 @@ def _invoke_harness_once(
     }
 
 
-def run_live(run_id: str, region: str) -> dict[str, Any]:
+def _http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    body_obj: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, str]:
+    req_headers = dict(headers or {})
+    data: bytes | None = None
+    if body_obj is not None:
+        data = json.dumps(body_obj).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/json")
+    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
+            return resp.status, resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as err:
+        return err.code, err.read().decode("utf-8", errors="replace")
+
+
+def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any]:
     """Live validation against deployed Gateway and Harness (operator-run).
 
     Uses SigV4 MCP tools/call for direct tool tests, CloudWatch Logs to confirm
@@ -489,12 +509,140 @@ def run_live(run_id: str, region: str) -> dict[str, Any]:
         }
     )
 
+    # 7. Native AWS Web App checks (UI HTML 200, unauth 401, optional Cognito login + Bedrock)
+    web_app_url = outputs.get("web_app_url", "").rstrip("/")
+    if web_app_url:
+        try:
+            st_root, body_root = _http_json(f"{web_app_url}/", method="GET")
+            checks.append(
+                {
+                    "id": "live_webapp_html_200",
+                    "pass": st_root == 200 and "Harborline Synthetic Credit Union" in body_root,
+                    "detail": {"http_status": st_root, "url": web_app_url},
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            checks.append({"id": "live_webapp_html_200", "pass": False, "detail": {"error": str(exc)}})
+
+        try:
+            st_unauth, body_unauth = _http_json(f"{web_app_url}/api/status", method="GET")
+            checks.append(
+                {
+                    "id": "live_webapp_unauth_401",
+                    "pass": st_unauth == 401,
+                    "detail": {"http_status": st_unauth, "body": body_unauth[:200]},
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            checks.append({"id": "live_webapp_unauth_401", "pass": False, "detail": {"error": str(exc)}})
+
+        if demo_password:
+            try:
+                username = outputs.get("demo_username", "demo-teller")
+                st_login, body_login = _http_json(
+                    f"{web_app_url}/auth/login",
+                    method="POST",
+                    body_obj={"username": username, "password": demo_password},
+                )
+                login_data = json.loads(body_login) if body_login.startswith("{") else {}
+                id_token = login_data.get("id_token", "")
+                auth_headers = {"Authorization": f"Bearer {id_token}"} if id_token else {}
+
+                st_status, body_status = (
+                    _http_json(f"{web_app_url}/api/status", method="GET", headers=auth_headers)
+                    if id_token
+                    else (0, "")
+                )
+                st_model, body_model = (
+                    _http_json(
+                        f"{web_app_url}/api/model-only",
+                        method="POST",
+                        headers=auth_headers,
+                        body_obj={"prompt": "Is APP-1001 eligible for membership? Answer in two sentences."},
+                    )
+                    if id_token
+                    else (0, "")
+                )
+                model_data = json.loads(body_model) if body_model.startswith("{") else {}
+
+                st_harness, body_harness = (
+                    _http_json(
+                        f"{web_app_url}/api/harness",
+                        method="POST",
+                        headers=auth_headers,
+                        body_obj={
+                            "prompt": "Check eligibility for APP-1001 and prequalify MEM-5502 for 3500 USD PERSONAL-24."
+                        },
+                    )
+                    if id_token
+                    else (0, "")
+                )
+                harness_data = json.loads(body_harness) if body_harness.startswith("{") else {}
+
+                st_mcp, body_mcp = (
+                    _http_json(
+                        f"{web_app_url}/api/mcp-tool",
+                        method="POST",
+                        headers=auth_headers,
+                        body_obj={
+                            "tool_name": "approve_and_disburse_loan",
+                            "arguments": {"member_id": "MEM-5502", "requested_amount_usd": 12000},
+                        },
+                    )
+                    if id_token
+                    else (0, "")
+                )
+                mcp_data = json.loads(body_mcp) if body_mcp.startswith("{") else {}
+
+                st_logs, body_logs = (
+                    _http_json(f"{web_app_url}/api/audit-logs", method="GET", headers=auth_headers)
+                    if id_token
+                    else (0, "")
+                )
+                logs_data = json.loads(body_logs) if body_logs.startswith("{") else {}
+
+                checks.append(
+                    {
+                        "id": "live_webapp_auth_and_model_only",
+                        "pass": (
+                            st_login == 200
+                            and bool(id_token)
+                            and st_status == 200
+                            and st_model == 200
+                            and bool(model_data.get("text"))
+                            and st_harness == 200
+                            and bool(harness_data.get("text"))
+                            and not harness_data.get("errors")
+                            and st_mcp == 200
+                            and mcp_data.get("policy_denied") is True
+                            and st_logs == 200
+                            and logs_data.get("disburse_invocations") == 0
+                        ),
+                        "detail": {
+                            "login_status": st_login,
+                            "api_status": st_status,
+                            "model_only_status": st_model,
+                            "model_usage": model_data.get("usage", {}),
+                            "harness_status": st_harness,
+                            "harness_tools_seen": harness_data.get("tools_seen", []),
+                            "harness_usage": harness_data.get("usage", {}),
+                            "mcp_deny_status": st_mcp,
+                            "mcp_policy_denied": mcp_data.get("policy_denied"),
+                            "audit_logs_status": st_logs,
+                            "audit_disburse_invocations": logs_data.get("disburse_invocations"),
+                        },
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001
+                checks.append({"id": "live_webapp_auth_and_model_only", "pass": False, "detail": {"error": str(exc)}})
+
     receipt["checks"] = checks
     receipt["summary"] = {
         "passed": all(c["pass"] for c in checks),
         "check_count": len(checks),
         "mcp_endpoint": mcp_url,
         "harness_arn": harness_arn,
+        "web_app_url": web_app_url,
         "note": "Operator-run live sandbox receipt. Zero real PII; synthetic Harborline Credit Union fixtures.",
     }
     return receipt
@@ -505,6 +653,7 @@ def main() -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--offline", action="store_true", help="Simulate checks without AWS")
     parser.add_argument("--region", default="")
+    parser.add_argument("--demo-password", default="", help="Optional Cognito password to verify live Web BFF auth")
     parser.add_argument("--redact", action="store_true", help="Scrub 12-digit AWS account IDs")
     parser.add_argument("--out", default="", help="Optional path to write receipt JSON")
     args = parser.parse_args()
@@ -515,7 +664,7 @@ def main() -> int:
             print("No inventory found; running offline simulated validate.", file=sys.stderr)
         receipt = run_offline(run_id)
     else:
-        receipt = run_live(run_id, args.region)
+        receipt = run_live(run_id, args.region, demo_password=args.demo_password)
 
     text = json.dumps(receipt, indent=2, sort_keys=True)
     if args.redact:

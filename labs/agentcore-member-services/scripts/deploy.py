@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import secrets
+import string
 import subprocess
 import sys
 import tempfile
@@ -29,6 +31,8 @@ from common import (  # noqa: E402
 )
 
 BACKEND_FILES = ("handler.py", "tools.py", "fixture_loader.py", "policy.py", "__init__.py")
+WEBAPP_FILES = ("web_handler.py", "index.html")
+DEMO_USERNAME = "demo-teller"
 
 
 def _run_aws(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -48,6 +52,60 @@ def _build_lambda_zip(dest_zip: Path) -> None:
             if fpath.is_file():
                 rel = fpath.relative_to(LAB_ROOT).as_posix()
                 zf.write(fpath, arcname=rel)
+
+
+def _build_webapp_zip(dest_zip: Path) -> None:
+    webapp_dir = LAB_ROOT / "webapp"
+    with zipfile.ZipFile(dest_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for fname in WEBAPP_FILES:
+            zf.write(webapp_dir / fname, arcname=fname)
+
+
+def _generate_demo_password() -> str:
+    # Meets Cognito policy (>=12 chars: upper, lower, digit, symbol) without shell-awkward quotes.
+    chars = (
+        [secrets.choice(string.ascii_uppercase) for _ in range(4)]
+        + [secrets.choice(string.ascii_lowercase) for _ in range(6)]
+        + [secrets.choice(string.digits) for _ in range(4)]
+        + [secrets.choice("!@#%^-_=") for _ in range(2)]
+    )
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+def _ensure_cognito_demo_user(user_pool_id: str, username: str, password: str, region: str) -> None:
+    create = _run_aws(
+        [
+            "cognito-idp",
+            "admin-create-user",
+            "--user-pool-id",
+            user_pool_id,
+            "--username",
+            username,
+            "--message-action",
+            "SUPPRESS",
+            "--region",
+            region,
+        ],
+        check=False,
+    )
+    if create.returncode != 0 and "UsernameExistsException" not in (create.stderr + create.stdout):
+        raise RuntimeError(f"cognito admin-create-user failed:\n{create.stderr or create.stdout}")
+    _run_aws(
+        [
+            "cognito-idp",
+            "admin-set-user-password",
+            "--user-pool-id",
+            user_pool_id,
+            "--username",
+            username,
+            "--password",
+            password,
+            "--permanent",
+            "--region",
+            region,
+        ]
+    )
 
 
 def _print_failure_events(sname: str, region: str) -> None:
@@ -76,7 +134,8 @@ def deploy_stack(
     region: str = "us-west-2",
     model_id: str = "amazon.nova-lite-v1:0",
     policy_mode: str = "ENFORCE",
-) -> Path:
+    demo_password: str = "",
+) -> tuple[Path, dict[str, Any]]:
     require_aws_cli()
     sname = stack_name(run_id)
     ident = json.loads(_run_aws(["sts", "get-caller-identity", "--output", "json"]).stdout)
@@ -94,7 +153,9 @@ def deploy_stack(
 
     with tempfile.TemporaryDirectory() as tmp:
         zip_path = Path(tmp) / "memberops-backend.zip"
+        web_zip_path = Path(tmp) / "memberops-webapp.zip"
         _build_lambda_zip(zip_path)
+        _build_webapp_zip(web_zip_path)
 
         exists = _run_aws(
             ["cloudformation", "describe-stacks", "--stack-name", sname, "--region", region],
@@ -157,24 +218,28 @@ def deploy_stack(
             ).stdout
         )["Stacks"][0]
         outputs_map = {o["OutputKey"]: o["OutputValue"] for o in stack_desc.get("Outputs", [])}
-        lambda_name = outputs_map["LambdaName"]
 
-        _run_aws(
-            [
-                "lambda",
-                "update-function-code",
-                "--function-name",
-                lambda_name,
-                "--zip-file",
-                f"fileb://{zip_path}",
-                "--region",
-                region,
-            ]
-        )
-        _run_aws(
-            ["lambda", "wait", "function-updated-v2", "--function-name", lambda_name, "--region", region],
-            check=False,
-        )
+        for fn_key, zpath in (("LambdaName", zip_path), ("WebLambdaName", web_zip_path)):
+            fn_name = outputs_map[fn_key]
+            _run_aws(
+                [
+                    "lambda",
+                    "update-function-code",
+                    "--function-name",
+                    fn_name,
+                    "--zip-file",
+                    f"fileb://{zpath}",
+                    "--region",
+                    region,
+                ]
+            )
+            _run_aws(
+                ["lambda", "wait", "function-updated-v2", "--function-name", fn_name, "--region", region],
+                check=False,
+            )
+
+        effective_password = demo_password or _generate_demo_password()
+        _ensure_cognito_demo_user(outputs_map["UserPoolId"], DEMO_USERNAME, effective_password, region)
 
     resources = json.loads(
         _run_aws(
@@ -215,12 +280,23 @@ def deploy_stack(
             "lambda_name": outputs_map.get("LambdaName", ""),
             "log_group_name": outputs_map.get("LogGroupName", f"/aws/lambda/acms-tools-{run_id}"),
             "caller_role_arn": outputs_map.get("CallerRoleArn", ""),
+            "web_app_url": outputs_map.get("WebAppUrl", ""),
+            "web_api_id": outputs_map.get("WebApiId", ""),
+            "web_lambda_name": outputs_map.get("WebLambdaName", ""),
+            "web_log_group_name": outputs_map.get("WebLogGroupName", f"/aws/lambda/acms-webapp-{run_id}"),
+            "user_pool_id": outputs_map.get("UserPoolId", ""),
+            "user_pool_client_id": outputs_map.get("UserPoolClientId", ""),
+            "demo_username": DEMO_USERNAME,
         },
         "stack_resources": resources,
     }
     inv_path = write_inventory(run_id, inventory)
     print(f"Wrote inventory {inv_path} (no secrets)", file=sys.stderr)
-    return inv_path
+    return inv_path, {
+        "web_app_url": outputs_map.get("WebAppUrl", ""),
+        "demo_username": DEMO_USERNAME,
+        "demo_password": effective_password,
+    }
 
 
 def main() -> int:
@@ -230,6 +306,7 @@ def main() -> int:
     parser.add_argument("--region", default="us-west-2")
     parser.add_argument("--model-id", default="amazon.nova-lite-v1:0")
     parser.add_argument("--policy-mode", default="ENFORCE", choices=("ENFORCE", "LOG_ONLY"))
+    parser.add_argument("--demo-password", default="", help="Optional Cognito demo-teller password")
     args = parser.parse_args()
 
     if args.sandbox_confirm != "yes-sandbox":
@@ -240,13 +317,26 @@ def main() -> int:
         return 2
 
     run_id = ensure_run_id(args.run_id)
-    inv_path = deploy_stack(
+    inv_path, session_info = deploy_stack(
         run_id=run_id,
         region=args.region,
         model_id=args.model_id,
         policy_mode=args.policy_mode,
+        demo_password=args.demo_password,
     )
-    print(json.dumps({"deployed": True, "run_id": run_id, "inventory": str(inv_path)}, indent=2))
+    print(
+        json.dumps(
+            {
+                "deployed": True,
+                "run_id": run_id,
+                "inventory": str(inv_path),
+                "web_app_url": session_info["web_app_url"],
+                "demo_username": session_info["demo_username"],
+                "demo_password": session_info["demo_password"],
+            },
+            indent=2,
+        )
+    )
     return 0
 
 

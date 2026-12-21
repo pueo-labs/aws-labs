@@ -68,6 +68,11 @@ class TemplateTests(unittest.TestCase):
             "AWS::BedrockAgentCore::Policy",
             "AWS::BedrockAgentCore::Harness",
             "AWS::BedrockAgentCore::ResourcePolicy",
+            "AWS::ApiGatewayV2::Api",
+            "AWS::ApiGatewayV2::Authorizer",
+            "AWS::ApiGatewayV2::Stage",
+            "AWS::Cognito::UserPool",
+            "AWS::Cognito::UserPoolClient",
             "AWS::Lambda::Function",
             "AWS::Logs::LogGroup",
             "AWS::IAM::Role",
@@ -162,8 +167,35 @@ class TemplateTests(unittest.TestCase):
         self.assertNotIn("Environment", harness)
 
     def test_separate_iam_roles(self) -> None:
-        for name in ("CallerRole", "HarnessExecutionRole", "GatewayRole", "LambdaExecutionRole"):
+        for name in (
+            "CallerRole",
+            "HarnessExecutionRole",
+            "GatewayRole",
+            "LambdaExecutionRole",
+            "WebAppExecutionRole",
+        ):
             self.assertEqual(self.doc["Resources"][name]["Type"], "AWS::IAM::Role")
+
+    def test_api_routes_require_cognito_jwt_and_stage_throttled(self) -> None:
+        for route_id in ("RouteApiStatus", "RouteApiModelOnly", "RouteApiHarness", "RouteApiMcp", "RouteApiAuditLogs"):
+            props = self.doc["Resources"][route_id]["Properties"]
+            self.assertEqual(props["AuthorizationType"], "JWT")
+        stage = self.doc["Resources"]["WebHttpApiStage"]["Properties"]["DefaultRouteSettings"]
+        self.assertLessEqual(stage["ThrottlingRateLimit"], 5)
+        self.assertLessEqual(stage["ThrottlingBurstLimit"], 10)
+        pool = self.doc["Resources"]["DemoUserPool"]["Properties"]
+        self.assertTrue(pool["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"])
+        web_actions = {
+            act
+            for pol in self.doc["Resources"]["WebAppExecutionRole"]["Properties"]["Policies"]
+            for stmt in pol["PolicyDocument"]["Statement"]
+            for act in stmt["Action"]
+        }
+        self.assertTrue(
+            {"bedrock-agentcore:InvokeHarness", "bedrock-agentcore:InvokeAgentRuntime"}.issubset(
+                web_actions
+            )
+        )
 
     def test_gateway_target_lists_all_tools(self) -> None:
         tools = self.doc["Resources"]["MemberOpsGatewayTarget"]["Properties"]["TargetConfiguration"][

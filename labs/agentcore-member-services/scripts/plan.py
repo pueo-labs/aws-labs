@@ -36,8 +36,9 @@ def build_plan(run_id: str, region: str, model_id: str) -> dict:
         "permissions_summary": [
             "CallerRole: InvokeHarness, InvokeGateway (direct tool tests), read lab state",
             "HarnessExecutionRole: pinned Bedrock InvokeModel/Converse, InvokeGateway; Deny CreateMemory",
-            "GatewayRole: lambda:InvokeFunction on MemberOps Lambda only",
+            "GatewayRole: lambda:InvokeFunction on MemberOps Lambda + PolicyEngine evaluation",
             "LambdaExecutionRole: basic execution logs only",
+            "WebAppExecutionRole: Bedrock Converse, InvokeHarness, InvokeGateway, FilterLogEvents, Cognito InitiateAuth",
         ],
         "short_lived_resources": [
             "AWS::BedrockAgentCore::Harness",
@@ -45,9 +46,12 @@ def build_plan(run_id: str, region: str, model_id: str) -> dict:
             "AWS::BedrockAgentCore::GatewayTarget",
             "AWS::BedrockAgentCore::PolicyEngine",
             "AWS::BedrockAgentCore::Policy (permit + forbid)",
-            "AWS::BedrockAgentCore::ResourcePolicy (harness + gateway)",
-            "AWS::Lambda::Function (synthetic tools)",
-            "AWS::IAM::Role x4 (caller, harness, gateway, lambda)",
+            "AWS::BedrockAgentCore::ResourcePolicy (gateway)",
+            "AWS::ApiGatewayV2::Api + Authorizer(JWT) + Stage (throttled)",
+            "AWS::Cognito::UserPool + UserPoolClient",
+            "AWS::Lambda::Function x2 (synthetic tools + web BFF)",
+            "AWS::Logs::LogGroup x2 (1-day retention)",
+            "AWS::IAM::Role x5 (caller, harness, gateway, lambda, webapp)",
         ],
         "optional_excluded": manifest.get("frugal_defaults"),
         "could_incur_charges": [

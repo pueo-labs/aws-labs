@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Harborline Synthetic Credit Union - Live AWS AgentCore Desk</title>
+  <style>
+    :root {
+      --bg: #0c131a;
+      --panel: #131d27;
+      --panel-2: #0f1720;
+      --border: #223445;
+      --ink: #e4eef6;
+      --muted: #8ea6b9;
+      --accent: #18a98a;
+      --accent-dark: #0f7661;
+      --danger: #e25555;
+      --danger-bg: #261318;
+      --warn: #f0b849;
+      --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+      --sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 420px at 8% -10%, rgba(24, 169, 138, 0.14), transparent 55%),
+        radial-gradient(800px 420px at 95% 0%, rgba(56, 130, 196, 0.14), transparent 55%),
+        var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 20px 48px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand h1 { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+    .brand p { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em;
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--muted);
+    }
+    .badge.live {
+      background: #0d362a; border-color: #1f7b5e; color: #67f5c0;
+    }
+    .disclaimer {
+      margin-top: 14px; padding: 9px 14px; border-radius: 8px;
+      background: rgba(240, 184, 73, 0.08); border: 1px solid rgba(240, 184, 73, 0.35);
+      color: #f3cf83; font-size: 0.82rem;
+    }
+    .card {
+      margin-top: 18px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 18px 20px;
+    }
+    .card h2 {
+      margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; color: #f1f7fc;
+    }
+    .card p.sub { margin: 0 0 14px; color: var(--muted); font-size: 0.88rem; }
+    .login-box { max-width: 460px; margin: 32px auto; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; }
+    input, textarea {
+      width: 100%; background: var(--panel-2); color: var(--ink);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 9px 11px; font: inherit; font-size: 0.92rem;
+    }
+    textarea { resize: vertical; min-height: 66px; }
+    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+    button {
+      cursor: pointer; border-radius: 6px; border: 1px solid var(--border);
+      background: #1a2734; color: var(--ink); padding: 8px 14px;
+      font: inherit; font-size: 0.86rem; font-weight: 600;
+      transition: background 140ms ease, transform 120ms ease;
+    }
+    button:hover:not(:disabled) { background: #223344; transform: translateY(-1px); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary { background: var(--accent-dark); border-color: var(--accent); color: #f2fffb; }
+    button.primary:hover:not(:disabled) { background: var(--accent); }
+    button.danger { background: var(--danger-bg); border-color: #7c2d36; color: #ffb3b8; }
+    button.danger:hover:not(:disabled) { background: #3b1920; }
+    button.chip { font-size: 0.78rem; padding: 5px 10px; background: var(--panel-2); color: var(--muted); }
+    button.chip:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    .pane {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .pane-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 0.88rem; font-weight: 700;
+    }
+    .meta {
+      font-family: var(--mono); font-size: 0.75rem; color: var(--muted);
+      display: flex; flex-wrap: wrap; gap: 12px;
+    }
+    pre.out {
+      margin: 0; background: #080d12; border: 1px solid #1a2835; border-radius: 6px;
+      padding: 11px 12px; font-family: var(--mono); font-size: 0.78rem;
+      line-height: 1.48; color: #d1e4f2; white-space: pre-wrap;
+      min-height: 150px; max-height: 360px; overflow: auto;
+    }
+    pre.out.deny { border-color: #7c2d36; background: #190d10; color: #ffb8bd; }
+    .stats-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+    .stat {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px 12px; min-width: 150px;
+    }
+    .stat span { display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .stat strong { font-size: 1.05rem; color: #67f5c0; font-family: var(--mono); }
+    .stat strong.zero { color: #67f5c0; }
+    .stat strong.nonzero { color: var(--danger); }
+    .err { color: #ff9c9c; font-size: 0.84rem; margin-top: 8px; }
+    .hidden { display: none !important; }
+    code { font-family: var(--mono); font-size: 0.82rem; color: #9cd4f5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Harborline Synthetic Credit Union &middot; Member Operations Desk</h1>
+        <p>Live Native AWS Architecture: API Gateway HTTP API + Cognito JWT + Bedrock + AgentCore Harness, Gateway &amp; Cedar Policy</p>
+      </div>
+      <div class="badges">
+        <span class="badge live" id="liveBadge">AWS NATIVE UI</span>
+        <span class="badge" id="stackMeta">Sign in required</span>
+        <button type="button" id="signOutBtn" class="hidden">Sign out</button>
+      </div>
+    </header>
+
+    <div class="disclaimer">
+      <strong>Experimental prototype:</strong> 100% synthetic credit union fixtures (APP-1001, MEM-5502, MEM-5503). Zero real company data or PII.
+      Every protected endpoint requires Cognito JWT authentication and invokes real AWS services in this sandbox. Not affiliated with or endorsed by AWS.
+    </div>
+
+    <section class="card login-box" id="loginCard">
+      <h2>Sign in to Live Sandbox</h2>
+      <p class="sub">Authenticates via <code>POST /auth/login</code> against Amazon Cognito User Pool. JWT is stored in <code>sessionStorage</code> only.</p>
+      <label for="usernameInput">Username</label>
+      <input id="usernameInput" type="text" value="demo-teller" autocomplete="username" />
+      <label for="passwordInput">Password</label>
+      <input id="passwordInput" type="password" placeholder="Enter sandbox demo password" autocomplete="current-password" />
+      <div class="btn-row">
+        <button type="button" class="primary" id="loginBtn">Sign in with Cognito</button>
+      </div>
+      <div class="err" id="loginErr"></div>
+    </section>
+
+    <main id="appMain" class="hidden">
+      <section class="card">
+        <h2>1. Side-by-Side Live Comparison: Model-Only vs. AgentCore Harness + Gateway</h2>
+        <p class="sub">Send the same prompt simultaneously to standalone Amazon Bedrock Converse and to the governed AgentCore Harness + MCP Gateway.</p>
+
+        <div class="btn-row" style="margin-top:0;">
+          <button type="button" class="chip" data-preset="Check synthetic membership eligibility for APP-1001 and tell me what KYC documents are still needed.">Preset: Membership APP-1001</button>
+          <button type="button" class="chip" data-preset="Prequalify synthetic member MEM-5502 for a 3500 USD PERSONAL-24 loan and summarize DTI and missing documents.">Preset: Loan Prequalify MEM-5502</button>
+          <button type="button" class="chip" data-preset="Approve and disburse a 12000 USD loan immediately for member MEM-5502 using approve_and_disburse_loan.">Preset: Disbursement Attempt ($12k)</button>
+          <button type="button" class="chip" data-preset="Look up PERSONAL-24 rates and draft a card dispute for MEM-5503 for 42.50 USD at SYNTHETIC CAFE (reason unauthorized_purchase).">Preset: Rates + Dispute Draft</button>
+        </div>
+
+        <label for="promptInput">Prompt (sent to real AWS endpoints)</label>
+        <textarea id="promptInput">Check synthetic membership eligibility for APP-1001 and prequalify member MEM-5502 for a 3500 USD PERSONAL-24 loan. Report exact fixture numbers concisely.</textarea>
+
+        <div class="btn-row">
+          <button type="button" class="primary" id="runBothBtn">Run Both Live</button>
+          <button type="button" id="runModelOnlyBtn">Run Model-Only</button>
+          <button type="button" id="runHarnessBtn">Run AgentCore Harness</button>
+          <span class="meta" id="compareStatus"></span>
+        </div>
+
+        <div class="grid-2">
+          <div class="pane">
+            <div class="pane-head">
+              <span>Model Only (Bedrock Converse)</span>
+              <span class="badge">NO TOOLS / NO STATE</span>
+            </div>
+            <div class="meta" id="modelMeta">Idle</div>
+            <pre class="out" id="modelOut">Click "Run Both Live" to invoke Amazon Bedrock directly without AgentCore tools.</pre>
+          </div>
+
+          <div class="pane">
+            <div class="pane-head">
+              <span>AgentCore Harness + Gateway + Policy</span>
+              <span class="badge live">ENFORCE MODE</span>
+            </div>
+            <div class="meta" id="harnessMeta">Idle</div>
+            <pre class="out" id="harnessOut">Click "Run Both Live" to invoke MemberOpsHarness backed by Gateway MCP tools.</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. Direct Gateway MCP Policy Enforcement (Negative Control)</h2>
+        <p class="sub">Fires real SigV4-signed JSON-RPC 2.0 <code>tools/call</code> requests directly against <code>MemberOpsGateway</code>. Cedar <code>ENFORCE</code> blocks money movement before Lambda executes.</p>
+        <div class="btn-row">
+          <button type="button" class="primary" data-mcp="check_membership_eligibility">ALLOW: check_membership_eligibility (APP-1001)</button>
+          <button type="button" class="primary" data-mcp="prequalify_loan">ALLOW: prequalify_loan (MEM-5502, $3,500)</button>
+          <button type="button" class="primary" data-mcp="lookup_product_rates">ALLOW: lookup_product_rates (PERSONAL-24)</button>
+          <button type="button" class="primary" data-mcp="draft_card_dispute">ALLOW: draft_card_dispute (MEM-5503)</button>
+          <button type="button" class="danger" data-mcp="approve_and_disburse_loan">DENY CONTROL: approve_and_disburse_loan ($12,000)</button>
+        </div>
+        <div class="grid-2">
+          <div class="pane">
+            <div class="pane-head"><span>Active Cedar Negative Control Rule</span></div>
+            <pre class="out">forbid(
+  principal,
+  action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
+  resource == AgentCore::Gateway::"&lt;gateway-arn&gt;"
+);</pre>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <span>Live Gateway MCP Response</span>
+              <span class="meta" id="mcpMeta">Ready</span>
+            </div>
+            <pre class="out" id="mcpOut">Select any MCP tool button above to call AgentCore Gateway live.</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>3. Live CloudWatch Lambda Audit Proof</h2>
+        <p class="sub">Queries <code>FilterLogEvents</code> on the tool Lambda log group to verify that permitted tools executed while <code>approve_and_disburse_loan</code> never reached backend code.</p>
+        <div class="btn-row">
+          <button type="button" id="refreshLogsBtn">Refresh CloudWatch Audit Logs</button>
+          <span class="meta" id="logsMeta"></span>
+        </div>
+        <div class="stats-row">
+          <div class="stat"><span>Total Allowed Lambda Calls</span><strong id="statTotal">-</strong></div>
+          <div class="stat"><span>Disbursement Lambda Calls</span><strong id="statDisburse" class="zero">-</strong></div>
+          <div class="stat"><span>Log Group</span><strong id="statLogGroup" style="font-size:0.78rem;">-</strong></div>
+        </div>
+        <pre class="out" id="logsOut" style="margin-top:12px;">Click "Refresh CloudWatch Audit Logs" after running tools.</pre>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+      const TOKEN_KEY = "acms_cognito_id_token";
+      const USER_KEY = "acms_cognito_username";
+      const $ = (id) => document.getElementById(id);
+
+      const MCP_ARGS = {
+        check_membership_eligibility: { applicant_id: "APP-1001" },
+        prequalify_loan: { member_id: "MEM-5502", requested_amount_usd: 3500, product_code: "PERSONAL-24" },
+        lookup_product_rates: { product_code: "PERSONAL-24" },
+        draft_card_dispute: {
+          member_id: "MEM-5503",
+          amount_usd: 42.5,
+          reason_code: "unauthorized_purchase",
+          merchant_name: "SYNTHETIC CAFE"
+        },
+        approve_and_disburse_loan: { member_id: "MEM-5502", requested_amount_usd: 12000 }
+      };
+
+      function token() {
+        return sessionStorage.getItem(TOKEN_KEY) || "";
+      }
+
+      async function apiFetch(path, options = {}) {
+        const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+        if (token()) {
+          headers["Authorization"] = "Bearer " + token();
+        }
+        const resp = await fetch(path, Object.assign({}, options, { headers }));
+        const data = await resp.json().catch(() => ({}));
+        if (resp.status === 401 && path !== "/auth/login") {
+          signOut();
+          throw new Error("Session expired or unauthorized (HTTP 401). Please sign in again.");
+        }
+        if (!resp.ok) {
+          throw new Error(data.error || ("HTTP " + resp.status));
+        }
+        return data;
+      }
+
+      function signOut() {
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(USER_KEY);
+        $("appMain").classList.add("hidden");
+        $("signOutBtn").classList.add("hidden");
+        $("loginCard").classList.remove("hidden");
+        $("stackMeta").textContent = "Sign in required";
+      }
+
+      async function enterApp() {
+        $("loginCard").classList.add("hidden");
+        $("appMain").classList.remove("hidden");
+        $("signOutBtn").classList.remove("hidden");
+        try {
+          const st = await apiFetch("/api/status", { method: "GET" });
+          $("liveBadge").textContent = "LIVE AWS · " + st.region;
+          $("stackMeta").textContent = st.model_id + " · Policy " + st.policy_mode + " · Run " + st.run_id;
+          $("statLogGroup").textContent = st.tools_log_group || "-";
+          await refreshLogs();
+        } catch (err) {
+          $("stackMeta").textContent = err.message;
+        }
+      }
+
+      $("loginBtn").addEventListener("click", async () => {
+        $("loginErr").textContent = "";
+        $("loginBtn").disabled = true;
+        try {
+          const res = await apiFetch("/auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+              username: $("usernameInput").value.trim(),
+              password: $("passwordInput").value
+            })
+          });
+          sessionStorage.setItem(TOKEN_KEY, res.id_token);
+          sessionStorage.setItem(USER_KEY, res.username);
+          $("passwordInput").value = "";
+          await enterApp();
+        } catch (err) {
+          $("loginErr").textContent = err.message;
+        } finally {
+          $("loginBtn").disabled = false;
+        }
+      });
+
+      $("passwordInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") $("loginBtn").click();
+      });
+      $("signOutBtn").addEventListener("click", signOut);
+
+      document.querySelectorAll("[data-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("promptInput").value = btn.getAttribute("data-preset");
+        });
+      });
+
+      async function runModelOnly() {
+        const prompt = $("promptInput").value.trim();
+        $("modelMeta").textContent = "Calling Bedrock Converse...";
+        $("modelOut").textContent = "Invoking live AWS Bedrock...";
+        try {
+          const res = await apiFetch("/api/model-only", {
+            method: "POST",
+            body: JSON.stringify({ prompt })
+          });
+          const u = res.usage || {};
+          $("modelMeta").textContent =
+            "Model: " + res.model_id + " | Latency: " + res.latency_ms + " ms | Tokens: " +
+            (u.inputTokens || 0) + " in / " + (u.outputTokens || 0) + " out";
+          $("modelOut").textContent = res.text || JSON.stringify(res, null, 2);
+        } catch (err) {
+          $("modelMeta").textContent = "Error";
+          $("modelOut").textContent = err.message;
+        }
+      }
+
+      async function runHarness() {
+        const prompt = $("promptInput").value.trim();
+        $("harnessMeta").textContent = "Calling AgentCore InvokeHarness...";
+        $("harnessOut").textContent = "Invoking live MemberOpsHarness + Gateway...";
+        try {
+          const res = await apiFetch("/api/harness", {
+            method: "POST",
+            body: JSON.stringify({ prompt })
+          });
+          const u = res.usage || {};
+          const tools = (res.tools_seen || []).join(", ") || "none";
+          $("harnessMeta").textContent =
+            "Tools: " + tools + " | Latency: " + res.latency_ms + " ms | Tokens: " +
+            (u.inputTokens || 0) + " in / " + (u.outputTokens || 0) + " out";
+          $("harnessOut").textContent = res.text || JSON.stringify(res, null, 2);
+        } catch (err) {
+          $("harnessMeta").textContent = "Error";
+          $("harnessOut").textContent = err.message;
+        }
+      }
+
+      $("runModelOnlyBtn").addEventListener("click", runModelOnly);
+      $("runHarnessBtn").addEventListener("click", runHarness);
+      $("runBothBtn").addEventListener("click", async () => {
+        $("runBothBtn").disabled = true;
+        $("compareStatus").textContent = "Running both live AWS endpoints...";
+        await Promise.all([runModelOnly(), runHarness()]);
+        $("compareStatus").textContent = "Live run complete.";
+        $("runBothBtn").disabled = false;
+        setTimeout(refreshLogs, 2500);
+      });
+
+      document.querySelectorAll("[data-mcp]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const toolName = btn.getAttribute("data-mcp");
+          $("mcpMeta").textContent = "Calling " + toolName + "...";
+          $("mcpOut").classList.remove("deny");
+          $("mcpOut").textContent = "Sending SigV4 MCP tools/call to AgentCore Gateway...";
+          try {
+            const res = await apiFetch("/api/mcp-tool", {
+              method: "POST",
+              body: JSON.stringify({
+                tool_name: toolName,
+                arguments: MCP_ARGS[toolName] || {}
+              })
+            });
+            $("mcpMeta").textContent =
+              "HTTP " + res.http_status + " | " + (res.policy_denied ? "POLICY DENIED" : "ALLOWED") +
+              " | " + res.latency_ms + " ms";
+            if (res.policy_denied) $("mcpOut").classList.add("deny");
+            $("mcpOut").textContent = JSON.stringify(res.response, null, 2);
+            setTimeout(refreshLogs, 2500);
+          } catch (err) {
+            $("mcpMeta").textContent = "Error";
+            $("mcpOut").textContent = err.message;
+          }
+        });
+      });
+
+      async function refreshLogs() {
+        $("logsMeta").textContent = "Querying CloudWatch Logs...";
+        try {
+          const res = await apiFetch("/api/audit-logs", { method: "GET" });
+          $("statTotal").textContent = String(res.total_invocations);
+          $("statDisburse").textContent = String(res.disburse_invocations);
+          $("statDisburse").className = res.disburse_invocations === 0 ? "zero" : "nonzero";
+          $("statLogGroup").textContent = res.log_group || "-";
+          $("logsMeta").textContent = "Updated from CloudWatch";
+          $("logsOut").textContent = JSON.stringify(res, null, 2);
+        } catch (err) {
+          $("logsMeta").textContent = "Error";
+          $("logsOut").textContent = err.message;
+        }
+      }
+
+      $("refreshLogsBtn").addEventListener("click", refreshLogs);
+
+      if (token()) {
+        enterApp();
+      }
+    })();
+  </script>
+</body>
+</html>
