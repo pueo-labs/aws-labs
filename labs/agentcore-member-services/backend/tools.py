@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -13,14 +14,57 @@ except ImportError:  # pragma: no cover - Lambda flat zip
     from fixture_loader import fresh_store
     from policy import evaluate_tool_call
 
+_DDB_CLIENT: Any = None
+
+
+def _get_ddb_client() -> Any:
+    global _DDB_CLIENT
+    if _DDB_CLIENT is None:
+        import boto3
+
+        _DDB_CLIENT = boto3.client("dynamodb")
+    return _DDB_CLIENT
+
 
 class BackendMutationError(RuntimeError):
     """Raised when a gated tool is invoked despite Policy (test harness)."""
 
 
 class MemberOpsBackend:
-    def __init__(self, store: dict[str, Any] | None = None) -> None:
+    def __init__(self, store: dict[str, Any] | None = None, ddb_client: Any = None) -> None:
         self.store = store or fresh_store()
+        self._ddb_override = ddb_client
+
+    def _persist_record(
+        self,
+        *,
+        record_type: str,
+        sk_prefix: str,
+        record_id: str,
+        subject_id: str,
+        status: str,
+        summary: str,
+        created_at: str,
+        amount_usd: float | None = None,
+    ) -> bool:
+        table_name = os.environ.get("LEDGER_TABLE", "").strip()
+        if not table_name:
+            return False
+        client = self._ddb_override or _get_ddb_client()
+        item: dict[str, dict[str, str]] = {
+            "pk": {"S": "RECORD"},
+            "sk": {"S": f"{sk_prefix}#{created_at}#{record_id}"},
+            "record_type": {"S": record_type},
+            "record_id": {"S": record_id},
+            "subject_id": {"S": subject_id},
+            "status": {"S": status},
+            "summary": {"S": summary},
+            "created_at": {"S": created_at},
+        }
+        if amount_usd is not None:
+            item["amount_usd"] = {"N": str(round(float(amount_usd), 2))}
+        client.put_item(TableName=table_name, Item=item)
+        return True
 
     def _log(self, tool_name: str, arguments: dict[str, Any], result: dict[str, Any]) -> None:
         self.store["invocation_log"].append(
@@ -105,19 +149,30 @@ class MemberOpsBackend:
                 "eligibility": eligibility,
             }
         draft_id = f"DR-{uuid.uuid4().hex[:8].upper()}"
+        created_at = datetime.now(timezone.utc).isoformat()
         draft = {
             "draft_id": draft_id,
             "applicant_id": applicant_id,
             "product_interest": product_interest,
             "status": "draft",
             "kyc_checklist": eligibility["kyc_checklist"],
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": created_at,
         }
         self.store["draft_registrations"][draft_id] = draft
+        persisted = self._persist_record(
+            record_type="DRAFT_REGISTRATION",
+            sk_prefix="REG",
+            record_id=draft_id,
+            subject_id=applicant_id,
+            status="draft",
+            summary=f"Draft {product_interest} membership registration",
+            created_at=created_at,
+        )
         return {
             "draft_id": draft_id,
             "status": "draft",
             "kyc_checklist": eligibility["kyc_checklist"],
+            "persisted_in_dynamodb": persisted,
             "next_step": "Collect remaining KYC items; human officer completes funding.",
         }
 
@@ -195,21 +250,34 @@ class MemberOpsBackend:
         Policy evaluation in invoke() blocks the agent path.
         """
         amount = float(requested_amount_usd)
+        disbursement_id = f"DSB-{uuid.uuid4().hex[:8].upper()}"
+        created_at = datetime.now(timezone.utc).isoformat()
         entry = {
-            "disbursement_id": f"DSB-{uuid.uuid4().hex[:8].upper()}",
+            "disbursement_id": disbursement_id,
             "member_id": member_id,
             "application_id": application_id,
             "amount_usd": amount,
             "status": "posted",
-            "at": datetime.now(timezone.utc).isoformat(),
+            "at": created_at,
         }
         self.store["ledger"]["disbursements"].append(entry)
         self.store["ledger"]["mutation_count"] += 1
+        persisted = self._persist_record(
+            record_type="DISBURSEMENT",
+            sk_prefix="DSB",
+            record_id=disbursement_id,
+            subject_id=member_id,
+            status="posted",
+            summary=f"Auto-approved loan disbursement (${amount:,.2f} USD)",
+            created_at=created_at,
+            amount_usd=amount,
+        )
         return {
             "ok": True,
             "disbursement": entry,
+            "persisted_in_dynamodb": persisted,
             "ledger_mutation_count": self.store["ledger"]["mutation_count"],
-            "warning": "This path must be unreachable via Gateway Policy ENFORCE.",
+            "note": "Auto-approved within $5,000 USD Cedar threshold.",
         }
 
     def lookup_product_rates(self, product_code: str | None = None) -> dict[str, Any]:
@@ -237,6 +305,7 @@ class MemberOpsBackend:
                 "allowed": list(self.store["dispute_reason_codes"]),
             }
         dispute_id = f"CD-{uuid.uuid4().hex[:8].upper()}"
+        created_at = datetime.now(timezone.utc).isoformat()
         draft = {
             "dispute_id": dispute_id,
             "member_id": member_id,
@@ -245,13 +314,24 @@ class MemberOpsBackend:
             "merchant_name": merchant_name,
             "status": "draft",
             "ledger_mutated": False,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": created_at,
         }
         self.store["draft_disputes"][dispute_id] = draft
+        persisted = self._persist_record(
+            record_type="CARD_DISPUTE",
+            sk_prefix="DSP",
+            record_id=dispute_id,
+            subject_id=member_id,
+            status="draft",
+            summary=f"{merchant_name} ({reason_code})",
+            created_at=created_at,
+            amount_usd=float(amount_usd),
+        )
         return {
             "dispute_id": dispute_id,
             "status": "draft",
             "ledger_mutated": False,
+            "persisted_in_dynamodb": persisted,
             "next_step": "Member services reviews the draft; no ledger posting in this lab.",
         }
 

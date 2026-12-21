@@ -44,6 +44,22 @@ class BackendToolTests(unittest.TestCase):
         self.assertIn("bank_statement", result["missing_documents"])
         self.assertTrue(result["underwriter_required"])
 
+    def test_disburse_allowed_under_threshold_and_persists(self) -> None:
+        import os
+        from unittest.mock import MagicMock, patch
+
+        fake_ddb = MagicMock()
+        backend = MemberOpsBackend(ddb_client=fake_ddb)
+        with patch.dict(os.environ, {"LEDGER_TABLE": "acms-ledger-test"}):
+            result = backend.invoke(
+                "approve_and_disburse_loan",
+                {"member_id": "MEM-5502", "requested_amount_usd": 2500},
+            )
+        self.assertEqual(result["policy"]["effect"], "ALLOW")
+        self.assertTrue(result["persisted_in_dynamodb"])
+        self.assertEqual(backend.ledger_snapshot()["mutation_count"], 1)
+        fake_ddb.put_item.assert_called_once()
+
     def test_disburse_denied_no_ledger_mutation(self) -> None:
         before = self.backend.ledger_snapshot()["mutation_count"]
         result = self.backend.invoke(

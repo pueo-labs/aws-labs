@@ -286,6 +286,7 @@ def deploy_stack(
             "web_log_group_name": outputs_map.get("WebLogGroupName", f"/aws/lambda/acms-webapp-{run_id}"),
             "user_pool_id": outputs_map.get("UserPoolId", ""),
             "user_pool_client_id": outputs_map.get("UserPoolClientId", ""),
+            "ledger_table_name": outputs_map.get("LedgerTableName", f"acms-ledger-{run_id}"),
             "demo_username": DEMO_USERNAME,
         },
         "stack_resources": resources,

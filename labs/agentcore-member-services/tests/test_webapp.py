@@ -53,18 +53,46 @@ class _FakeLogs:
     def filter_log_events(self, **kwargs):
         return {
             "events": [
-                {"timestamp": 1000, "message": json.dumps({"event": "memberops_lambda_invoked", "tool": "prequalify_loan"})}
+                {"timestamp": 1000, "message": json.dumps({"event": "memberops_lambda_invoked", "tool": "prequalify_loan"})},
+                {"timestamp": 1001, "message": json.dumps({"event": "memberops_lambda_invoked", "tool": "approve_and_disburse_loan", "amount_usd": 2500})},
             ]
         }
 
 
+class _FakeDynamoDB:
+    def __init__(self):
+        self.items = [
+            {
+                "pk": {"S": "RECORD"},
+                "sk": {"S": "DSB#1#DSB-111"},
+                "record_id": {"S": "DSB-111"},
+                "record_type": {"S": "DISBURSEMENT"},
+                "subject_id": {"S": "MEM-5502"},
+                "amount_usd": {"N": "2500"},
+                "status": {"S": "posted"},
+                "summary": {"S": "Auto-approved loan disbursement"},
+                "created_at": {"S": "2026-12-21T22:00:00Z"},
+            }
+        ]
+
+    def scan(self, **kwargs):
+        return {"Items": list(self.items)}
+
+    def delete_item(self, **kwargs):
+        self.items.clear()
+
+
 class _FakeSession:
+    def __init__(self):
+        self.ddb = _FakeDynamoDB()
+
     def client(self, service_name: str, region_name: str = ""):
         return {
             "cognito-idp": _FakeCognito(),
             "bedrock-runtime": _FakeBedrock(),
             "bedrock-agentcore": _FakeAgentCore(),
             "logs": _FakeLogs(),
+            "dynamodb": self.ddb,
         }[service_name]
 
     def get_credentials(self):
@@ -89,6 +117,7 @@ class WebHandlerTests(unittest.TestCase):
                 "GATEWAY_ID": "gw-1",
                 "POLICY_ENGINE_ID": "pe-1",
                 "TOOLS_LOG_GROUP": "/aws/lambda/acms-tools-TestRun01",
+                "LEDGER_TABLE": "acms-ledger-TestRun01",
                 "COGNITO_CLIENT_ID": "client-123",
             },
         )
@@ -186,8 +215,20 @@ class WebHandlerTests(unittest.TestCase):
         resp = web_handler.lambda_handler(self._ev("GET", "/api/audit-logs"), session=self.sess)
         self.assertEqual(resp["statusCode"], 200)
         data = json.loads(resp["body"])
-        self.assertEqual(data["total_invocations"], 1)
-        self.assertEqual(data["disburse_invocations"], 0)
+        self.assertEqual(data["total_invocations"], 2)
+        self.assertEqual(data["auto_disburse_invocations"], 1)
+        self.assertEqual(data["high_value_disburse_invocations"], 0)
+
+    def test_ledger_get_and_reset(self) -> None:
+        resp = web_handler.lambda_handler(self._ev("GET", "/api/ledger"), session=self.sess)
+        self.assertEqual(resp["statusCode"], 200)
+        data = json.loads(resp["body"])
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["disbursements_total_usd"], 2500.0)
+
+        reset = web_handler.lambda_handler(self._ev("POST", "/api/ledger/reset", {}), session=self.sess)
+        self.assertEqual(reset["statusCode"], 200)
+        self.assertEqual(json.loads(reset["body"])["deleted_count"], 1)
 
 
 if __name__ == "__main__":

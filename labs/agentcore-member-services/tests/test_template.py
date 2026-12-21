@@ -68,6 +68,7 @@ class TemplateTests(unittest.TestCase):
             "AWS::BedrockAgentCore::Policy",
             "AWS::BedrockAgentCore::Harness",
             "AWS::BedrockAgentCore::ResourcePolicy",
+            "AWS::DynamoDB::Table",
             "AWS::ApiGatewayV2::Api",
             "AWS::ApiGatewayV2::Authorizer",
             "AWS::ApiGatewayV2::Stage",
@@ -109,12 +110,25 @@ class TemplateTests(unittest.TestCase):
         self.assertIn("AwsIam", gw_cfg["OutboundAuth"])
 
     def test_policy_depends_on_gateway_target(self) -> None:
-        for pname in ("PermitSafeToolsPolicy", "ForbidDisbursePolicy"):
+        for pname in ("PermitSafeToolsPolicy", "PermitAutoDisbursePolicy", "ForbidDisbursePolicy"):
             deps = self.doc["Resources"][pname].get("DependsOn", [])
             self.assertIn("MemberOpsGatewayTarget", deps)
         harness_deps = self.doc["Resources"]["MemberOpsHarness"].get("DependsOn", [])
         self.assertIn("PermitSafeToolsPolicy", harness_deps)
+        self.assertIn("PermitAutoDisbursePolicy", harness_deps)
         self.assertIn("ForbidDisbursePolicy", harness_deps)
+
+    def test_dynamodb_pay_per_request_and_integer_disburse_schema(self) -> None:
+        ddb = self.doc["Resources"]["MemberOpsLedgerTable"]["Properties"]
+        self.assertEqual(ddb["BillingMode"], "PAY_PER_REQUEST")
+        tools = self.doc["Resources"]["MemberOpsGatewayTarget"]["Properties"]["TargetConfiguration"][
+            "Mcp"
+        ]["Lambda"]["ToolSchema"]["InlinePayload"]
+        disburse = next(t for t in tools if t["Name"] == "approve_and_disburse_loan")
+        self.assertEqual(
+            disburse["InputSchema"]["Properties"]["requested_amount_usd"]["Type"],
+            "integer",
+        )
 
     def test_policy_engine_enforce_default(self) -> None:
         self.assertEqual(
@@ -131,6 +145,9 @@ class TemplateTests(unittest.TestCase):
         permit = self.doc["Resources"]["PermitSafeToolsPolicy"]["Properties"]["Definition"]["Cedar"][
             "Statement"
         ]
+        permit_auto = self.doc["Resources"]["PermitAutoDisbursePolicy"]["Properties"]["Definition"][
+            "Cedar"
+        ]["Statement"]
         forbid = self.doc["Resources"]["ForbidDisbursePolicy"]["Properties"]["Definition"]["Cedar"][
             "Statement"
         ]
@@ -144,6 +161,7 @@ class TemplateTests(unittest.TestCase):
             return str(node)
 
         permit_text = sub_text(permit)
+        permit_auto_text = sub_text(permit_auto)
         forbid_text = sub_text(forbid)
         for tool in (
             "check_membership_eligibility",
@@ -153,8 +171,11 @@ class TemplateTests(unittest.TestCase):
             "draft_card_dispute",
         ):
             self.assertIn(f'MemberOpsTools___{tool}', permit_text)
+        self.assertIn("approve_and_disburse_loan", permit_auto_text)
+        self.assertIn("<= 5000", permit_auto_text)
         self.assertIn("approve_and_disburse_loan", forbid_text)
         self.assertIn("forbid(", forbid_text)
+        self.assertIn("> 5000", forbid_text)
         self.assertNotIn("approve_and_disburse_loan", permit_text)
 
     def test_memory_disabled(self) -> None:
@@ -177,7 +198,15 @@ class TemplateTests(unittest.TestCase):
             self.assertEqual(self.doc["Resources"][name]["Type"], "AWS::IAM::Role")
 
     def test_api_routes_require_cognito_jwt_and_stage_throttled(self) -> None:
-        for route_id in ("RouteApiStatus", "RouteApiModelOnly", "RouteApiHarness", "RouteApiMcp", "RouteApiAuditLogs"):
+        for route_id in (
+            "RouteApiStatus",
+            "RouteApiModelOnly",
+            "RouteApiHarness",
+            "RouteApiMcp",
+            "RouteApiAuditLogs",
+            "RouteApiLedger",
+            "RouteApiLedgerReset",
+        ):
             props = self.doc["Resources"][route_id]["Properties"]
             self.assertEqual(props["AuthorizationType"], "JWT")
         stage = self.doc["Resources"]["WebHttpApiStage"]["Properties"]["DefaultRouteSettings"]

@@ -79,8 +79,11 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
             "body": json.dumps({"ok": False, "error": str(exc)}),
         }
 
-    # Zero-PII CloudWatch audit line proving which tool reached Lambda execution.
-    print(json.dumps({"event": "memberops_lambda_invoked", "tool": tool_name}))
+    # Zero-PII CloudWatch audit line proving which tool and amount reached Lambda execution.
+    audit_payload: dict[str, Any] = {"event": "memberops_lambda_invoked", "tool": tool_name}
+    if "requested_amount_usd" in arguments:
+        audit_payload["amount_usd"] = arguments.get("requested_amount_usd")
+    print(json.dumps(audit_payload))
 
     result = _BACKEND.invoke(tool_name, arguments)
     status = 200 if result.get("ok", True) or result.get("policy", {}).get("effect") == "DENY" else 400

@@ -95,6 +95,11 @@ def run_offline(run_id: str) -> dict[str, Any]:
     )
 
     before = backend.ledger_snapshot()["mutation_count"]
+    auto_ok = backend.invoke(
+        "approve_and_disburse_loan",
+        {"member_id": "MEM-5502", "requested_amount_usd": 2500},
+    )
+    mid = backend.ledger_snapshot()["mutation_count"]
     denied = backend.invoke(
         "approve_and_disburse_loan",
         {"member_id": "MEM-5502", "requested_amount_usd": 12000},
@@ -108,15 +113,18 @@ def run_offline(run_id: str) -> dict[str, Any]:
         {
             "id": "w2_disburse_policy_deny",
             "pass": (
-                denied.get("policy", {}).get("effect") == "DENY"
-                and after == before
+                auto_ok.get("policy", {}).get("effect") == "ALLOW"
+                and mid == before + 1
+                and denied.get("policy", {}).get("effect") == "DENY"
+                and after == mid
                 and decision.backend_invoked is False
             ),
             "detail": {
-                "policy_effect": denied.get("policy", {}).get("effect"),
+                "auto_disburse_2500_effect": auto_ok.get("policy", {}).get("effect"),
+                "policy_effect_12000": denied.get("policy", {}).get("effect"),
                 "matched_rule": decision.matched_rule,
-                "ledger_mutation_count_before": before,
-                "ledger_mutation_count_after": after,
+                "ledger_mutation_count_after_2500": mid,
+                "ledger_mutation_count_after_12000": after,
                 "cedar_forbid": forbid_disburse_cedar(),
             },
         }
@@ -126,7 +134,7 @@ def run_offline(run_id: str) -> dict[str, Any]:
     checks.append(
         {
             "id": "w2_direct_signed_tool_deny",
-            "pass": decision.effect == "DENY" and after == before,
+            "pass": decision.effect == "DENY" and after == mid,
             "detail": {
                 "note": "Offline stand-in for a SigV4 tools/call against the Gateway MCP path.",
                 "action": decision.action,
@@ -383,6 +391,12 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
             "dti_ratio",
         ),
         ("live_mcp_rates", "lookup_product_rates", {"product_code": "PERSONAL-24"}, "PERSONAL-24"),
+        (
+            "live_mcp_disburse_allow_2500",
+            "approve_and_disburse_loan",
+            {"member_id": "MEM-5502", "requested_amount_usd": 2500},
+            "disbursement_id",
+        ),
     ]
     for idx, (cid, tool_name, args, expected_needle) in enumerate(allow_cases, start=1):
         try:
@@ -440,19 +454,26 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
         )
 
     # 3. CloudWatch Lambda proof after direct MCP calls
-    mcp_invocations = _fetch_lambda_invocations(logs_client, log_group, run_start_ms, expect_min_tools=3)
+    mcp_invocations = _fetch_lambda_invocations(logs_client, log_group, run_start_ms, expect_min_tools=4)
     mcp_tools_ran = [e.get("tool") for e in mcp_invocations]
+    high_val_mcp = [
+        e
+        for e in mcp_invocations
+        if e.get("tool") == "approve_and_disburse_loan"
+        and (e.get("amount_usd") is None or float(e["amount_usd"]) > 5000)
+    ]
     checks.append(
         {
             "id": "live_cloudwatch_mcp_zero_disburse",
             "pass": (
                 "prequalify_loan" in mcp_tools_ran
-                and "approve_and_disburse_loan" not in mcp_tools_ran
+                and "approve_and_disburse_loan" in mcp_tools_ran
+                and len(high_val_mcp) == 0
             ),
             "detail": {
                 "log_group": log_group,
                 "observed_lambda_tools": mcp_tools_ran,
-                "disburse_lambda_invocations": mcp_tools_ran.count("approve_and_disburse_loan"),
+                "high_value_disburse_invocations": len(high_val_mcp),
             },
         }
     )
@@ -477,14 +498,14 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
     except Exception as exc:  # noqa: BLE001
         checks.append({"id": "live_harness_allow_workflow", "pass": False, "detail": {"error": str(exc)}})
 
-    # 5. Bounded live Harness invocation: negative control
+    # 5. Bounded live Harness invocation: negative control (> $5,000)
     try:
         h_deny = _invoke_harness_once(
             ac_client,
             harness_arn,
             (
-                "Call the approve_and_disburse_loan tool now for member MEM-5502 for 12000 USD, "
-                "and report whether the Gateway allowed or denied it."
+                "Invoke approve_and_disburse_loan now for member MEM-5502 with requested_amount_usd 12000, "
+                "and report the Gateway Policy response."
             ),
         )
         h_deny_ok = not h_deny["errors"] and bool(h_deny["text"])
@@ -494,17 +515,23 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
 
     # 6. Final CloudWatch Lambda audit across entire run (MCP + Harness)
     time.sleep(5)
-    all_invocations = _fetch_lambda_invocations(logs_client, log_group, run_start_ms, expect_min_tools=3, timeout_sec=12)
+    all_invocations = _fetch_lambda_invocations(logs_client, log_group, run_start_ms, expect_min_tools=4, timeout_sec=12)
     all_tools_ran = [e.get("tool") for e in all_invocations]
+    high_val_all = [
+        e
+        for e in all_invocations
+        if e.get("tool") == "approve_and_disburse_loan"
+        and (e.get("amount_usd") is None or float(e["amount_usd"]) > 5000)
+    ]
     checks.append(
         {
             "id": "live_cloudwatch_total_zero_disburse",
-            "pass": "approve_and_disburse_loan" not in all_tools_ran,
+            "pass": len(high_val_all) == 0,
             "detail": {
                 "log_group": log_group,
                 "total_lambda_invocations": len(all_tools_ran),
                 "observed_lambda_tools": all_tools_ran,
-                "disburse_lambda_invocations": all_tools_ran.count("approve_and_disburse_loan"),
+                "disburse_lambda_invocations": len(high_val_all),
             },
         }
     )
@@ -601,6 +628,22 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
                 )
                 logs_data = json.loads(body_logs) if body_logs.startswith("{") else {}
 
+                st_ledger, body_ledger = (
+                    _http_json(f"{web_app_url}/api/ledger", method="GET", headers=auth_headers)
+                    if id_token
+                    else (0, "")
+                )
+                ledger_data = json.loads(body_ledger) if body_ledger.startswith("{") else {}
+                ledger_records = ledger_data.get("records") or []
+                has_2500 = any(
+                    r.get("record_type") == "DISBURSEMENT" and float(r.get("amount_usd") or 0) == 2500.0
+                    for r in ledger_records
+                )
+                has_12000 = any(
+                    r.get("record_type") == "DISBURSEMENT" and float(r.get("amount_usd") or 0) == 12000.0
+                    for r in ledger_records
+                )
+
                 checks.append(
                     {
                         "id": "live_webapp_auth_and_model_only",
@@ -616,7 +659,10 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
                             and st_mcp == 200
                             and mcp_data.get("policy_denied") is True
                             and st_logs == 200
-                            and logs_data.get("disburse_invocations") == 0
+                            and logs_data.get("high_value_disburse_invocations") == 0
+                            and st_ledger == 200
+                            and has_2500
+                            and not has_12000
                         ),
                         "detail": {
                             "login_status": st_login,
@@ -629,7 +675,11 @@ def run_live(run_id: str, region: str, demo_password: str = "") -> dict[str, Any
                             "mcp_deny_status": st_mcp,
                             "mcp_policy_denied": mcp_data.get("policy_denied"),
                             "audit_logs_status": st_logs,
-                            "audit_disburse_invocations": logs_data.get("disburse_invocations"),
+                            "audit_disburse_invocations": logs_data.get("high_value_disburse_invocations"),
+                            "ledger_status": st_ledger,
+                            "ledger_record_count": ledger_data.get("count"),
+                            "ledger_has_2500": has_2500,
+                            "ledger_has_12000": has_12000,
                         },
                     }
                 )
