@@ -14,9 +14,9 @@ Metadata:
 Parameters:
   RunId:
     Type: String
-    Description: Unique sandbox run identifier (letters, digits, underscore; used in names).
-    AllowedPattern: "^[A-Za-z][A-Za-z0-9_]{2,23}$"
-    ConstraintDescription: Start with a letter; 3-24 chars of letters, digits, underscore.
+    Description: Unique sandbox run identifier (alphanumeric only; used in names).
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+    ConstraintDescription: Start with a letter; 3-24 alphanumeric characters (no underscore or hyphen).
   SandboxConfirm:
     Type: String
     AllowedValues: ["yes-sandbox"]
@@ -122,7 +122,7 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
               ArnLike:
-                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:harness/*"
+                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"
       Policies:
         - PolicyName: HarnessLeastPrivilege
           PolicyDocument:
@@ -135,19 +135,31 @@ Resources:
                   - bedrock:InvokeModelWithResponseStream
                 Resource:
                   - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+                  - !Sub "arn:aws:bedrock:*::foundation-model/${ModelId}"
                   - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
               - Sid: UseGateway
                 Effect: Allow
                 Action:
                   - bedrock-agentcore:InvokeGateway
                   - bedrock-agentcore:GetGateway
-                Resource: "*"
+                  - bedrock-agentcore:GetGatewayTarget
+                  - bedrock-agentcore:ListGatewayTargets
+                Resource:
+                  - !GetAtt MemberOpsGateway.GatewayArn
+                  - !Sub "${MemberOpsGateway.GatewayArn}/*"
               - Sid: RuntimeSelf
                 Effect: Allow
                 Action:
                   - bedrock-agentcore:InvokeAgentRuntime
                   - bedrock-agentcore:GetAgentRuntime
                 Resource: "*"
+              - Sid: HarnessLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/*"
               - Sid: DenyMemoryCreate
                 Effect: Deny
                 Action:
@@ -175,7 +187,7 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
               ArnLike:
-                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"
       Policies:
         - PolicyName: GatewayInvokeLambda
           PolicyDocument:
@@ -186,6 +198,19 @@ Resources:
                 Action:
                   - lambda:InvokeFunction
                 Resource: !GetAtt MemberOpsFunction.Arn
+        - PolicyName: GatewayPolicyEvaluation
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EvaluateGatewayPolicies
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt MemberOpsPolicyEngine.PolicyEngineArn
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
       Tags:
         - Key: lab
           Value: agentcore-member-services
@@ -215,9 +240,23 @@ Resources:
   # ---------------------------------------------------------------------------
   # Synthetic Lambda tool backend (in-memory fixtures; no durable store)
   # ---------------------------------------------------------------------------
+  MemberOpsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/acms-tools-${RunId}"
+      RetentionInDays: 1
+      Tags:
+        - Key: lab
+          Value: agentcore-member-services
+        - Key: run-id
+          Value: !Ref RunId
+
   MemberOpsFunction:
     Type: AWS::Lambda::Function
     Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsLogGroup
     Properties:
       FunctionName: !Sub "acms-tools-${RunId}"
       Description: Synthetic Member Operations tools for AgentCore Gateway (no durable DB).
@@ -289,6 +328,8 @@ Resources:
   PermitSafeToolsPolicy:
     Type: AWS::BedrockAgentCore::Policy
     Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsGatewayTarget
     Properties:
       Name: !Sub "PermitSafe${RunId}"
       PolicyEngineId: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
@@ -315,6 +356,8 @@ Resources:
   ForbidDisbursePolicy:
     Type: AWS::BedrockAgentCore::Policy
     Condition: IsSandboxConfirmed
+    DependsOn:
+      - MemberOpsGatewayTarget
     Properties:
       Name: !Sub "ForbidDisburse${RunId}"
       PolicyEngineId: !GetAtt MemberOpsPolicyEngine.PolicyEngineId
@@ -336,8 +379,7 @@ Resources:
     Type: AWS::BedrockAgentCore::GatewayTarget
     Condition: IsSandboxConfirmed
     DependsOn:
-      - PermitSafeToolsPolicy
-      - ForbidDisbursePolicy
+      - MemberOpsFunctionPermission
     Properties:
       GatewayIdentifier: !GetAtt MemberOpsGateway.GatewayIdentifier
       Name: MemberOpsTools
@@ -436,6 +478,8 @@ Resources:
     Condition: IsSandboxConfirmed
     DependsOn:
       - MemberOpsGatewayTarget
+      - PermitSafeToolsPolicy
+      - ForbidDisbursePolicy
     Properties:
       HarnessName: !Sub "AcmsHarness${RunId}"
       ExecutionRoleArn: !GetAtt HarnessExecutionRole.Arn
@@ -463,36 +507,16 @@ Resources:
           Config:
             AgentCoreGateway:
               GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
+              OutboundAuth:
+                AwsIam: {}
       Tags:
         - Key: lab
           Value: agentcore-member-services
         - Key: run-id
           Value: !Ref RunId
 
-  HarnessResourcePolicy:
-    Type: AWS::BedrockAgentCore::ResourcePolicy
-    Condition: IsSandboxConfirmed
-    Properties:
-      ResourceArn: !GetAtt MemberOpsHarness.Arn
-      Policy: !Sub |
-        {
-          "Version": "2012-10-17",
-          "Statement": [
-            {
-              "Sid": "AllowSandboxCallerInvoke",
-              "Effect": "Allow",
-              "Principal": {
-                "AWS": "${CallerRole.Arn}"
-              },
-              "Action": [
-                "bedrock-agentcore:InvokeHarness",
-                "bedrock-agentcore:GetHarness"
-              ],
-              "Resource": "${MemberOpsHarness.Arn}"
-            }
-          ]
-        }
-
+  # PutResourcePolicy supports AgentCore Gateway and Runtime only (not Harness).
+  # Harness invocation is gated by IAM identity permissions on CallerRole.
   GatewayResourcePolicy:
     Type: AWS::BedrockAgentCore::ResourcePolicy
     Condition: IsSandboxConfirmed
@@ -511,10 +535,7 @@ Resources:
                   "${CallerRole.Arn}"
                 ]
               },
-              "Action": [
-                "bedrock-agentcore:InvokeGateway",
-                "bedrock-agentcore:GetGateway"
-              ],
+              "Action": "bedrock-agentcore:InvokeGateway",
               "Resource": "${MemberOpsGateway.GatewayArn}"
             }
           ]
@@ -563,3 +584,6 @@ Outputs:
   LambdaName:
     Condition: IsSandboxConfirmed
     Value: !Ref MemberOpsFunction
+  LogGroupName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref MemberOpsLogGroup

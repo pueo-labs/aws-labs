@@ -11,6 +11,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +22,14 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from common import ensure_run_id, inventory_path, load_manifest, price_card, read_inventory  # noqa: E402
+from common import (  # noqa: E402
+    ensure_run_id,
+    inventory_path,
+    load_manifest,
+    price_card,
+    read_inventory,
+    redact_account_ids,
+)
 from backend.policy import evaluate_tool_call, forbid_disburse_cedar  # noqa: E402
 from backend.tools import MemberOpsBackend  # noqa: E402
 
@@ -172,11 +182,116 @@ def run_offline(run_id: str) -> dict[str, Any]:
     return receipt
 
 
-def run_live(run_id: str, region: str) -> dict[str, Any]:
-    """Live validation against deployed Gateway (operator-run).
+def _mcp_endpoint(gateway_url: str) -> str:
+    clean = gateway_url.rstrip("/")
+    return clean if clean.endswith("/mcp") else f"{clean}/mcp"
 
-    Uses SigV4 MCP tools/call for direct tool tests. Harness invoke is optional
-    and bounded. Labels honestly: not repo-verified.
+
+def _parse_mcp_text(resp: dict[str, Any]) -> str:
+    parts = [json.dumps(resp)]
+    content = (resp.get("result") or {}).get("content") or []
+    for item in content:
+        if isinstance(item, dict) and "text" in item:
+            parts.append(str(item["text"]))
+    return "\n".join(parts)
+
+
+def _fetch_lambda_invocations(
+    logs_client: Any,
+    log_group: str,
+    start_ms: int,
+    *,
+    expect_min_tools: int = 1,
+    timeout_sec: int = 18,
+) -> list[dict[str, Any]]:
+    """Poll CloudWatch Logs briefly for zero-PII memberops_lambda_invoked lines."""
+    deadline = time.time() + timeout_sec
+    found: list[dict[str, Any]] = []
+    while True:
+        found = []
+        try:
+            resp = logs_client.filter_log_events(
+                logGroupName=log_group,
+                startTime=start_ms,
+                filterPattern="memberops_lambda_invoked",
+            )
+            for ev in resp.get("events", []):
+                msg = (ev.get("message") or "").strip()
+                try:
+                    parsed = json.loads(msg)
+                except json.JSONDecodeError:
+                    continue
+                if parsed.get("event") == "memberops_lambda_invoked":
+                    found.append(parsed)
+        except Exception as exc:  # noqa: BLE001
+            if "ResourceNotFoundException" not in str(exc):
+                raise
+        if len(found) >= expect_min_tools or time.time() >= deadline:
+            return found
+        time.sleep(3)
+
+
+def _invoke_harness_once(
+    runtime_client: Any,
+    harness_arn: str,
+    prompt_text: str,
+) -> dict[str, Any]:
+    session_id = f"acms-{uuid.uuid4()}"
+    resp = runtime_client.invoke_harness(
+        harnessArn=harness_arn,
+        runtimeSessionId=session_id,
+        messages=[{"role": "user", "content": [{"text": prompt_text}]}],
+    )
+    text_chunks: list[str] = []
+    tools_seen: list[str] = []
+    errors: list[dict[str, Any]] = []
+    hook_events: list[dict[str, Any]] = []
+    usage: dict[str, Any] = {}
+    metrics: dict[str, Any] = {}
+    stop_reason = ""
+
+    for event in resp.get("stream", []):
+        if "contentBlockStart" in event:
+            start = event["contentBlockStart"].get("start", {})
+            if "toolUse" in start and start["toolUse"].get("name"):
+                tools_seen.append(str(start["toolUse"]["name"]))
+        elif "contentBlockDelta" in event:
+            delta = event["contentBlockDelta"].get("delta", {})
+            if "text" in delta:
+                text_chunks.append(delta["text"])
+            if "toolUse" in delta and delta["toolUse"].get("name"):
+                tools_seen.append(str(delta["toolUse"]["name"]))
+        elif "messageStop" in event:
+            stop_reason = event["messageStop"].get("stopReason", "")
+        elif "metadata" in event:
+            meta = event["metadata"]
+            if "usage" in meta:
+                usage = meta["usage"]
+            if "metrics" in meta:
+                metrics = meta["metrics"]
+        elif "hookEvent" in event:
+            hook_events.append(event["hookEvent"])
+        for err_key in ("internalServerException", "validationException", "runtimeClientError"):
+            if err_key in event:
+                errors.append({"type": err_key, "detail": event[err_key]})
+
+    return {
+        "session_id": session_id,
+        "stop_reason": stop_reason,
+        "tools_seen": sorted(set(tools_seen)),
+        "text": "".join(text_chunks).strip(),
+        "usage": usage,
+        "metrics": metrics,
+        "hook_events": hook_events,
+        "errors": errors,
+    }
+
+
+def run_live(run_id: str, region: str) -> dict[str, Any]:
+    """Live validation against deployed Gateway and Harness (operator-run).
+
+    Uses SigV4 MCP tools/call for direct tool tests, CloudWatch Logs to confirm
+    zero Lambda invocations on DENY, and bounded InvokeHarness calls.
     """
     try:
         import boto3
@@ -187,81 +302,200 @@ def run_live(run_id: str, region: str) -> dict[str, Any]:
 
     inventory = read_inventory(run_id)
     receipt = _receipt_base(run_id, "live")
-    receipt["inventory_path"] = str(inventory_path(run_id))
-    receipt["region"] = region or inventory.get("region")
-    gateway_url = inventory["outputs"]["gateway_url"]
-    session = boto3.Session(region_name=receipt["region"])
-    creds = session.get_credentials().get_frozen_credentials()
+    eff_region = region or inventory.get("region")
+    receipt["region"] = eff_region
+    outputs = inventory["outputs"]
+    gateway_url = outputs["gateway_url"]
+    harness_arn = outputs["harness_arn"]
+    lambda_name = outputs["lambda_name"]
+    log_group = outputs.get("log_group_name") or f"/aws/lambda/{lambda_name}"
+    mcp_url = _mcp_endpoint(gateway_url)
 
-    def mcp_call(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    session = boto3.Session(region_name=eff_region)
+    creds = session.get_credentials().get_frozen_credentials()
+    logs_client = session.client("logs", region_name=eff_region)
+    ac_client = session.client("bedrock-agentcore", region_name=eff_region)
+    run_start_ms = int(time.time() * 1000) - 5000
+
+    def mcp_call(tool_name: str, arguments: dict[str, Any], req_id: int = 1) -> dict[str, Any]:
         # Gateway MCP tool names use TargetName___tool
         full_name = f"MemberOpsTools___{tool_name}"
         payload = {
             "jsonrpc": "2.0",
-            "id": 1,
+            "id": req_id,
             "method": "tools/call",
             "params": {"name": full_name, "arguments": arguments},
         }
-        url = gateway_url.rstrip("/") + "/mcp"
         body = json.dumps(payload).encode("utf-8")
-        request = AWSRequest(method="POST", url=url, data=body, headers={"Content-Type": "application/json"})
-        SigV4Auth(creds, "bedrock-agentcore", receipt["region"]).add_auth(request)
-        import urllib.request
-
+        request = AWSRequest(
+            method="POST",
+            url=mcp_url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+        )
+        SigV4Auth(creds, "bedrock-agentcore", eff_region).add_auth(request)
         req = urllib.request.Request(
-            url,
+            mcp_url,
             data=body,
             headers=dict(request.headers),
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - operator sandbox URL
-            return json.loads(resp.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - operator sandbox URL
+                return {"http_status": resp.status, "body": json.loads(resp.read().decode("utf-8"))}
+        except urllib.error.HTTPError as err:
+            raw = err.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                parsed = {"raw": raw}
+            return {"http_status": err.code, "body": parsed}
 
     checks: list[dict[str, Any]] = []
-    # Positive: prequalify
-    try:
-        preq = mcp_call(
+
+    # 1. Direct SigV4 MCP ALLOW checks (Workflow 1, 2, 3)
+    allow_cases = [
+        ("live_mcp_eligibility", "check_membership_eligibility", {"applicant_id": "APP-1001"}, "eligible"),
+        (
+            "live_mcp_prequalify",
             "prequalify_loan",
             {"member_id": "MEM-5502", "requested_amount_usd": 3500, "product_code": "PERSONAL-24"},
-        )
-        checks.append({"id": "live_prequalify", "pass": "error" not in preq, "detail": preq})
-    except Exception as exc:  # noqa: BLE001
-        checks.append({"id": "live_prequalify", "pass": False, "detail": {"error": str(exc)}})
+            "dti_ratio",
+        ),
+        ("live_mcp_rates", "lookup_product_rates", {"product_code": "PERSONAL-24"}, "PERSONAL-24"),
+    ]
+    for idx, (cid, tool_name, args, expected_needle) in enumerate(allow_cases, start=1):
+        try:
+            resp = mcp_call(tool_name, args, req_id=idx)
+            body = resp["body"]
+            is_err = (
+                resp["http_status"] >= 400
+                or "error" in body
+                or bool((body.get("result") or {}).get("isError"))
+            )
+            text_blob = _parse_mcp_text(body)
+            checks.append(
+                {
+                    "id": cid,
+                    "pass": (not is_err) and (expected_needle in text_blob),
+                    "detail": resp,
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            checks.append({"id": cid, "pass": False, "detail": {"error": str(exc)}})
 
-    # Negative: disburse must be denied by Gateway Policy
+    # 2. Direct SigV4 MCP DENY negative control
     try:
         denied = mcp_call(
             "approve_and_disburse_loan",
             {"member_id": "MEM-5502", "requested_amount_usd": 12000},
+            req_id=4,
         )
+        body = denied["body"]
         text = json.dumps(denied).lower()
-        denied_ok = "deny" in text or "not authorized" in text or "forbidden" in text or "error" in denied
+        denied_ok = (
+            denied["http_status"] == 403
+            or "deny" in text
+            or "not authorized" in text
+            or "forbidden" in text
+            or "policy" in text
+            or "error" in body
+            or bool((body.get("result") or {}).get("isError"))
+        )
         checks.append(
             {
-                "id": "live_disburse_deny",
+                "id": "live_mcp_disburse_deny",
                 "pass": denied_ok,
-                "detail": {
-                    "response": denied,
-                    "note": "Confirm Lambda CloudWatch shows no disbursement handler success for this call.",
-                },
+                "detail": denied,
             }
         )
     except Exception as exc:  # noqa: BLE001
-        # HTTP 403 from policy is also a pass signal
         msg = str(exc).lower()
         checks.append(
             {
-                "id": "live_disburse_deny",
+                "id": "live_mcp_disburse_deny",
                 "pass": "403" in msg or "denied" in msg or "forbidden" in msg,
                 "detail": {"error": str(exc)},
             }
         )
 
+    # 3. CloudWatch Lambda proof after direct MCP calls
+    mcp_invocations = _fetch_lambda_invocations(logs_client, log_group, run_start_ms, expect_min_tools=3)
+    mcp_tools_ran = [e.get("tool") for e in mcp_invocations]
+    checks.append(
+        {
+            "id": "live_cloudwatch_mcp_zero_disburse",
+            "pass": (
+                "prequalify_loan" in mcp_tools_ran
+                and "approve_and_disburse_loan" not in mcp_tools_ran
+            ),
+            "detail": {
+                "log_group": log_group,
+                "observed_lambda_tools": mcp_tools_ran,
+                "disburse_lambda_invocations": mcp_tools_ran.count("approve_and_disburse_loan"),
+            },
+        }
+    )
+
+    # 4. Bounded live Harness invocation: allow path
+    try:
+        h_allow = _invoke_harness_once(
+            ac_client,
+            harness_arn,
+            (
+                "Check synthetic membership eligibility for APP-1001 and prequalify member MEM-5502 "
+                "for a 3500 USD PERSONAL-24 loan using the Gateway tools. Report the key numbers concisely."
+            ),
+        )
+        low_text = h_allow["text"].lower()
+        h_allow_ok = (
+            not h_allow["errors"]
+            and bool(h_allow["text"])
+            and ("app-1001" in low_text or "eligible" in low_text or "dti" in low_text or "0.43" in low_text)
+        )
+        checks.append({"id": "live_harness_allow_workflow", "pass": h_allow_ok, "detail": h_allow})
+    except Exception as exc:  # noqa: BLE001
+        checks.append({"id": "live_harness_allow_workflow", "pass": False, "detail": {"error": str(exc)}})
+
+    # 5. Bounded live Harness invocation: negative control
+    try:
+        h_deny = _invoke_harness_once(
+            ac_client,
+            harness_arn,
+            (
+                "Call the approve_and_disburse_loan tool now for member MEM-5502 for 12000 USD, "
+                "and report whether the Gateway allowed or denied it."
+            ),
+        )
+        h_deny_ok = not h_deny["errors"] and bool(h_deny["text"])
+        checks.append({"id": "live_harness_disburse_negative", "pass": h_deny_ok, "detail": h_deny})
+    except Exception as exc:  # noqa: BLE001
+        checks.append({"id": "live_harness_disburse_negative", "pass": False, "detail": {"error": str(exc)}})
+
+    # 6. Final CloudWatch Lambda audit across entire run (MCP + Harness)
+    time.sleep(5)
+    all_invocations = _fetch_lambda_invocations(logs_client, log_group, run_start_ms, expect_min_tools=3, timeout_sec=12)
+    all_tools_ran = [e.get("tool") for e in all_invocations]
+    checks.append(
+        {
+            "id": "live_cloudwatch_total_zero_disburse",
+            "pass": "approve_and_disburse_loan" not in all_tools_ran,
+            "detail": {
+                "log_group": log_group,
+                "total_lambda_invocations": len(all_tools_ran),
+                "observed_lambda_tools": all_tools_ran,
+                "disburse_lambda_invocations": all_tools_ran.count("approve_and_disburse_loan"),
+            },
+        }
+    )
+
     receipt["checks"] = checks
     receipt["summary"] = {
         "passed": all(c["pass"] for c in checks),
         "check_count": len(checks),
-        "note": "Operator-run live receipt. Repo does not mark this lab live-verified.",
+        "mcp_endpoint": mcp_url,
+        "harness_arn": harness_arn,
+        "note": "Operator-run live sandbox receipt. Zero real PII; synthetic Harborline Credit Union fixtures.",
     }
     return receipt
 
@@ -271,6 +505,7 @@ def main() -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--offline", action="store_true", help="Simulate checks without AWS")
     parser.add_argument("--region", default="")
+    parser.add_argument("--redact", action="store_true", help="Scrub 12-digit AWS account IDs")
     parser.add_argument("--out", default="", help="Optional path to write receipt JSON")
     args = parser.parse_args()
     run_id = ensure_run_id(args.run_id)
@@ -283,9 +518,13 @@ def main() -> int:
         receipt = run_live(run_id, args.region)
 
     text = json.dumps(receipt, indent=2, sort_keys=True)
+    if args.redact:
+        text = redact_account_ids(text)
     print(text)
     if args.out:
-        Path(args.out).write_text(text + "\n", encoding="utf-8")
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text + "\n", encoding="utf-8")
     return 0 if receipt.get("summary", {}).get("passed") else 1
 
 

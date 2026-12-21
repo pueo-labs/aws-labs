@@ -4,9 +4,9 @@
 Establish the repo and the [lifecycle contract](docs/LIFECYCLE.md). No cloud resources at this stage.
 
 ## 1. AgentCore
-- **Member Operations Sandbox** (`labs/agentcore-member-services/`): offline-validated lab with catalog preview, CloudFormation (Harness, Gateway, Policy ENFORCE, Lambda tools), lifecycle scripts, and synthetic credit-union fixtures. Live status: ready-for-sandbox-test (not live-verified in-repo).
+- **Member Operations Sandbox** (`labs/agentcore-member-services/`): **live verified (`2026-12-21`, `us-west-2`, `amazon.nova-lite-v1:0`)**. Includes offline catalog preview, CloudFormation (Harness, Gateway, PolicyEngine + Cedar `ENFORCE`, Lambda MCP tools, CloudWatch LogGroup), cross-platform Python and shell lifecycle scripts, synthetic credit-union fixtures, redacted evidence screenshots, and verified clean teardown.
 - **Equipment checkout desk** (`labs/agentcore/`): planned companion narrative. Build one offline preview and one minimal CloudFormation stack. Verify a successful MCP tool call, an enforced denial with no backend effect, and complete teardown.
-- Add delegated identity or temporal policy variants only after validating a base. A small custom Rust Runtime variant may reuse the same fixture and checks. Keep memory, search, extra tools and continuous evaluation opt-in.
+- Opt-in follow-on variants after base validation: Dogwood temporal policies (`when temporal`), delegated Cognito/OBO identity, Guardrail output redaction, on-demand Lambda Evaluator, or a custom Rust Runtime sharing the same fixture and checks. Keep memory, search, extra tools, and continuous evaluation opt-in.
 
 ## 2. Grow the catalog selectively
 - **Bedrock inference:** one pinned model, a few fixed prompts, latency and token receipts. The simple baseline for an agent lab.

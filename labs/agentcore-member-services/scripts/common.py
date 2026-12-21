@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
+import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,7 +17,10 @@ MANIFEST_PATH = LAB_ROOT / "manifest.json"
 TEMPLATE_PATH = LAB_ROOT / "infra" / "template.yaml"
 RUNS_DIR = LAB_ROOT / ".runs"
 
-RUN_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,23}$")
+RUN_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{2,23}$")
+_ARN_ACCOUNT_RE = re.compile(r"(arn:aws[^:]*:[^:]*:[^:]*:)\d{12}(:)")
+_JSON_ACCOUNT_RE = re.compile(r'("(?:account_id|accountId|Account)"\s*:\s*")\d{12}(")')
+_COLON_ACCOUNT_RE = re.compile(r":\d{12}:")
 
 
 def load_manifest() -> dict[str, Any]:
@@ -33,9 +36,17 @@ def template_digest(path: Path = TEMPLATE_PATH) -> str:
 def ensure_run_id(run_id: str) -> str:
     if not RUN_ID_RE.match(run_id):
         raise SystemExit(
-            f"Invalid RunId '{run_id}'. Use 3-24 chars: letter then letters/digits/underscore."
+            f"Invalid RunId '{run_id}'. Use 3-24 alphanumeric chars starting with a letter."
         )
     return run_id
+
+
+def redact_account_ids(text: str) -> str:
+    """Scrub 12-digit AWS account IDs in ARNs and JSON account fields."""
+    redacted = _ARN_ACCOUNT_RE.sub(r"\1<account-id>\2", text)
+    redacted = _JSON_ACCOUNT_RE.sub(r"\1<account-id>\2", redacted)
+    redacted = _COLON_ACCOUNT_RE.sub(":<account-id>:", redacted)
+    return redacted
 
 
 def stack_name(run_id: str) -> str:
@@ -121,7 +132,7 @@ def price_card(manifest: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def require_aws_cli() -> None:
-    if os.system("command -v aws >/dev/null 2>&1") != 0:
+    if shutil.which("aws") is None:
         raise SystemExit("aws CLI not found. Install AWS CLI v2 before live sandbox steps.")
 
 

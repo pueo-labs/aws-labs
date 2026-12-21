@@ -117,6 +117,30 @@ class HandlerTests(unittest.TestCase):
         body = json.loads(result["body"])
         self.assertEqual(body["policy"]["effect"], "DENY")
 
+    def test_handler_agentcore_gateway_context_contract(self) -> None:
+        class _ClientContext:
+            custom = {"bedrockAgentCoreToolName": "MemberOpsTools___prequalify_loan"}
+
+        class _Context:
+            client_context = _ClientContext()
+
+        result = lambda_handler(
+            {"member_id": "MEM-5502", "requested_amount_usd": 3500, "product_code": "PERSONAL-24"},
+            context=_Context(),
+        )
+        self.assertEqual(result["policy"]["effect"], "ALLOW")
+        self.assertIn("dti_ratio", result)
+
+    def test_handler_agentcore_gateway_lowercase_context_key(self) -> None:
+        class _ClientContext:
+            custom = {"bedrockagentcoreToolName": "MemberOpsTools___check_membership_eligibility"}
+
+        class _Context:
+            client_context = _ClientContext()
+
+        result = lambda_handler({"applicant_id": "APP-1001"}, context=_Context())
+        self.assertTrue(result["eligible"])
+
 
 if __name__ == "__main__":
     unittest.main()

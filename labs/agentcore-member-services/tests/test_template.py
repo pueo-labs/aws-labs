@@ -69,9 +69,47 @@ class TemplateTests(unittest.TestCase):
             "AWS::BedrockAgentCore::Harness",
             "AWS::BedrockAgentCore::ResourcePolicy",
             "AWS::Lambda::Function",
+            "AWS::Logs::LogGroup",
             "AWS::IAM::Role",
         }
         self.assertTrue(expected.issubset(types))
+
+    def test_run_id_alphanumeric_for_gateway_and_harness(self) -> None:
+        pattern = self.doc["Parameters"]["RunId"]["AllowedPattern"]
+        self.assertNotIn("_", pattern)
+        self.assertTrue(re.match(pattern, "LiveVerify01"))
+        self.assertFalse(re.match(pattern, "bad_id"))
+        self.assertFalse(re.match(pattern, "bad-id"))
+
+    def test_gateway_role_has_policy_eval_permissions(self) -> None:
+        policies = self.doc["Resources"]["GatewayRole"]["Properties"]["Policies"]
+        actions = {
+            act
+            for pol in policies
+            for stmt in pol["PolicyDocument"]["Statement"]
+            for act in stmt["Action"]
+        }
+        self.assertTrue(
+            {
+                "bedrock-agentcore:AuthorizeAction",
+                "bedrock-agentcore:PartiallyAuthorizeActions",
+                "bedrock-agentcore:GetPolicyEngine",
+            }.issubset(actions)
+        )
+
+    def test_harness_gateway_outbound_auth_iam(self) -> None:
+        gw_cfg = self.doc["Resources"]["MemberOpsHarness"]["Properties"]["Tools"][0]["Config"][
+            "AgentCoreGateway"
+        ]
+        self.assertIn("AwsIam", gw_cfg["OutboundAuth"])
+
+    def test_policy_depends_on_gateway_target(self) -> None:
+        for pname in ("PermitSafeToolsPolicy", "ForbidDisbursePolicy"):
+            deps = self.doc["Resources"][pname].get("DependsOn", [])
+            self.assertIn("MemberOpsGatewayTarget", deps)
+        harness_deps = self.doc["Resources"]["MemberOpsHarness"].get("DependsOn", [])
+        self.assertIn("PermitSafeToolsPolicy", harness_deps)
+        self.assertIn("ForbidDisbursePolicy", harness_deps)
 
     def test_policy_engine_enforce_default(self) -> None:
         self.assertEqual(
