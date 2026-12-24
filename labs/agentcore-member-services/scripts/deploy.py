@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import secrets
 import string
 import subprocess
@@ -33,6 +35,35 @@ from common import (  # noqa: E402
 BACKEND_FILES = ("handler.py", "tools.py", "fixture_loader.py", "policy.py", "__init__.py")
 WEBAPP_FILES = ("web_handler.py", "index.html")
 DEMO_USERNAME = "demo-teller"
+_ACCOUNT_ID_RE = re.compile(r"^[0-9]{12}$")
+_IAM_PRINCIPAL_RE = re.compile(r"^arn:aws:iam::([0-9]{12}):(user|role)/([A-Za-z0-9+=,.@/_-]+)$")
+_STS_ASSUMED_ROLE_RE = re.compile(r"^arn:aws:sts::([0-9]{12}):assumed-role/([^/]+)/[^/]+$")
+
+
+def validate_allowed_account_id(account_id: str) -> str:
+    """Require an explicit 12-digit AWS sandbox account ID."""
+    cleaned = account_id.strip()
+    if not _ACCOUNT_ID_RE.match(cleaned):
+        raise ValueError(
+            "Invalid or missing --allowed-account-id (or ACMS_ALLOWED_ACCOUNT_ID); "
+            "pass a 12-digit AWS account ID."
+        )
+    return cleaned
+
+
+def normalize_caller_principal_arn(sts_arn: str) -> str:
+    """Map an IAM user/role or STS assumed-role ARN to an IAM principal ARN, rejecting root."""
+    cleaned = sts_arn.strip()
+    if _IAM_PRINCIPAL_RE.match(cleaned):
+        return cleaned
+    sts_match = _STS_ASSUMED_ROLE_RE.match(cleaned)
+    if sts_match:
+        account_id, role_name = sts_match.groups()
+        return f"arn:aws:iam::{account_id}:role/{role_name}"
+    raise ValueError(
+        f"Unsupported or overbroad caller ARN '{sts_arn}'; use an IAM user, IAM role, "
+        "or STS assumed-role ARN (not account root)."
+    )
 
 
 def _run_aws(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -135,11 +166,23 @@ def deploy_stack(
     model_id: str = "amazon.nova-lite-v1:0",
     policy_mode: str = "ENFORCE",
     demo_password: str = "",
+    allowed_account_id: str = "",
+    caller_principal_arn: str = "",
 ) -> tuple[Path, dict[str, Any]]:
+    expected_account = validate_allowed_account_id(allowed_account_id)
+    explicit_principal = (
+        normalize_caller_principal_arn(caller_principal_arn) if caller_principal_arn.strip() else ""
+    )
     require_aws_cli()
     sname = stack_name(run_id)
     ident = json.loads(_run_aws(["sts", "get-caller-identity", "--output", "json"]).stdout)
     account_id = ident["Account"]
+    if account_id != expected_account:
+        raise RuntimeError(
+            f"Refusing deploy: active AWS account *{account_id[-4:]} does not match "
+            f"--allowed-account-id *{expected_account[-4:]}."
+        )
+    resolved_principal = explicit_principal or normalize_caller_principal_arn(ident.get("Arn", ""))
     print(f"Deploying stack {sname} in {region} (account *{account_id[-4:]})", file=sys.stderr)
     print("Live status label: ready-for-sandbox-test (not live-verified by this repo)", file=sys.stderr)
 
@@ -147,6 +190,7 @@ def deploy_stack(
         f"ParameterKey=RunId,ParameterValue={run_id}",
         "ParameterKey=SandboxConfirm,ParameterValue=yes-sandbox",
         f"ParameterKey=RegionPin,ParameterValue={region}",
+        f"ParameterKey=CallerPrincipalArn,ParameterValue={resolved_principal}",
         f"ParameterKey=ModelId,ParameterValue={model_id}",
         f"ParameterKey=PolicyEnforcementMode,ParameterValue={policy_mode}",
     ]
@@ -304,6 +348,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Deploy Member Operations AgentCore sandbox")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--sandbox-confirm", required=True)
+    parser.add_argument(
+        "--allowed-account-id",
+        default=os.environ.get("ACMS_ALLOWED_ACCOUNT_ID", ""),
+        help="12-digit allowlisted AWS sandbox account ID (or ACMS_ALLOWED_ACCOUNT_ID)",
+    )
+    parser.add_argument(
+        "--caller-principal-arn",
+        default="",
+        help="Optional IAM user/role ARN permitted to assume CallerRole (defaults to caller identity)",
+    )
     parser.add_argument("--region", default="us-west-2")
     parser.add_argument("--model-id", default="amazon.nova-lite-v1:0")
     parser.add_argument("--policy-mode", default="ENFORCE", choices=("ENFORCE", "LOG_ONLY"))
@@ -317,6 +371,14 @@ def main() -> int:
         )
         return 2
 
+    try:
+        allowed_account = validate_allowed_account_id(args.allowed_account_id)
+        if args.caller_principal_arn.strip():
+            normalize_caller_principal_arn(args.caller_principal_arn)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+
     run_id = ensure_run_id(args.run_id)
     inv_path, session_info = deploy_stack(
         run_id=run_id,
@@ -324,6 +386,8 @@ def main() -> int:
         model_id=args.model_id,
         policy_mode=args.policy_mode,
         demo_password=args.demo_password,
+        allowed_account_id=allowed_account,
+        caller_principal_arn=args.caller_principal_arn,
     )
     print(
         json.dumps(

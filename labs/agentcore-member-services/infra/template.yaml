@@ -27,6 +27,11 @@ Parameters:
     Default: us-west-2
     AllowedValues: [us-west-2, us-east-1]
     Description: Pinned lab region (must match the deploy region).
+  CallerPrincipalArn:
+    Type: String
+    Description: IAM user or role ARN allowed to assume CallerRole (never account root).
+    AllowedPattern: "^arn:aws:iam::[0-9]{12}:(user|role)/[A-Za-z0-9+=,.@/_-]+$"
+    ConstraintDescription: Must be a valid IAM user or role ARN (not account root).
   ModelId:
     Type: String
     Default: amazon.nova-lite-v1:0
@@ -69,7 +74,7 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+              AWS: !Ref CallerPrincipalArn
             Action: sts:AssumeRole
             Condition:
               StringEquals:
@@ -84,12 +89,12 @@ Resources:
                 Action:
                   - bedrock-agentcore:InvokeHarness
                   - bedrock-agentcore:InvokeAgentRuntime
-                Resource: "*"
+                Resource: !GetAtt MemberOpsHarness.Arn
               - Sid: InvokeGatewayForDirectToolTests
                 Effect: Allow
                 Action:
                   - bedrock-agentcore:InvokeGateway
-                Resource: "*"
+                Resource: !GetAtt MemberOpsGateway.GatewayArn
               - Sid: ReadLabState
                 Effect: Allow
                 Action:
@@ -153,7 +158,9 @@ Resources:
                 Action:
                   - bedrock-agentcore:InvokeAgentRuntime
                   - bedrock-agentcore:GetAgentRuntime
-                Resource: "*"
+                Resource:
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/AcmsHarness${RunId}*"
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:harness/AcmsHarness${RunId}*"
               - Sid: HarnessLogs
                 Effect: Allow
                 Action:
@@ -579,6 +586,8 @@ Resources:
               GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
               OutboundAuth:
                 AwsIam: {}
+      AllowedTools:
+        - "@member_ops_gateway"
       Tags:
         - Key: lab
           Value: agentcore-member-services
@@ -684,7 +693,6 @@ Resources:
                   - bedrock-agentcore:InvokeAgentRuntime
                 Resource:
                   - !GetAtt MemberOpsHarness.Arn
-                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/*"
               - Sid: InvokeLabGateway
                 Effect: Allow
                 Action:
