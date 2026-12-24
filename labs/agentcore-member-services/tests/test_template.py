@@ -240,6 +240,49 @@ class TemplateTests(unittest.TestCase):
         ]
         self.assertEqual(creds[0]["CredentialProviderType"], "GATEWAY_IAM_ROLE")
 
+    def test_harness_pins_gateway_allowed_tools_only(self) -> None:
+        harness_props = self.doc["Resources"]["MemberOpsHarness"]["Properties"]
+        allowed = harness_props.get("AllowedTools")
+        self.assertEqual(allowed, ["@member_ops_gateway"])
+        self.assertNotIn("*", allowed)
+        for builtin in ("shell", "read", "write", "edit"):
+            self.assertNotIn(builtin, allowed)
+
+    def test_iam_least_privilege_scoping(self) -> None:
+        params = self.doc["Parameters"]
+        self.assertIn("CallerPrincipalArn", params)
+        caller_assume = self.doc["Resources"]["CallerRole"]["Properties"][
+            "AssumeRolePolicyDocument"
+        ]["Statement"]
+        aws_principal = caller_assume[0]["Principal"]["AWS"]
+        self.assertEqual(aws_principal, {"Ref": "CallerPrincipalArn"})
+        caller_stmts = {
+            s["Sid"]: s
+            for p in self.doc["Resources"]["CallerRole"]["Properties"]["Policies"]
+            for s in p["PolicyDocument"]["Statement"]
+        }
+        self.assertNotEqual(caller_stmts["InvokeHarness"]["Resource"], "*")
+        self.assertNotEqual(caller_stmts["InvokeGatewayForDirectToolTests"]["Resource"], "*")
+
+        harness_stmts = {
+            s["Sid"]: s
+            for p in self.doc["Resources"]["HarnessExecutionRole"]["Properties"]["Policies"]
+            for s in p["PolicyDocument"]["Statement"]
+        }
+        runtime_res = harness_stmts["RuntimeSelf"]["Resource"]
+        self.assertNotEqual(runtime_res, "*")
+        self.assertIsInstance(runtime_res, list)
+        for entry in runtime_res:
+            self.assertIn("AcmsHarness", str(entry))
+
+        web_stmts = {
+            s["Sid"]: s
+            for p in self.doc["Resources"]["WebAppExecutionRole"]["Properties"]["Policies"]
+            for s in p["PolicyDocument"]["Statement"]
+        }
+        web_res = web_stmts["InvokeLabHarness"]["Resource"]
+        self.assertEqual(web_res, [{"GetAtt": "MemberOpsHarness.Arn"}])
+
     def test_cfn_lint_if_available(self) -> None:
         cfn_lint = Path.home() / ".local" / "bin" / "cfn-lint"
         cmd = [str(cfn_lint) if cfn_lint.exists() else "cfn-lint", str(TEMPLATE)]

@@ -10,7 +10,7 @@ Bedrock supplies model inference. AgentCore supplies what surrounds it: managed 
 
 - **Unofficial learning lab:** Experimental prototype exploring Amazon Bedrock AgentCore architectures frugally. Provided **"as is"** for learning and concept validation; not production-ready and not financial, legal, compliance, or security advice.
 - **100% synthetic data:** Zero real credit union, company, or member records and zero personal attribution.
-- **Frugal & explicit approval:** Stack creation refuses to run without `--sandbox-confirm yes-sandbox`, gates every `/api/*` endpoint behind Cognito JWT (`AllowAdminCreateUserOnly: true`), throttles API Gateway (`2 rps` / `5 burst`), uses DynamoDB On-Demand (`PAY_PER_REQUEST`), keeps Memory/NAT/Evaluations disabled by default, bounds iterations/tokens, and includes independent teardown verification. Not affiliated with or endorsed by AWS.
+- **Frugal & explicit approval:** Stack creation refuses to run without `--sandbox-confirm yes-sandbox` and an explicit 12-digit `--allowed-account-id`, gates every `/api/*` endpoint behind Cognito JWT (`AllowAdminCreateUserOnly: true`), throttles API Gateway (`2 rps` / `5 burst`), uses DynamoDB On-Demand (`PAY_PER_REQUEST`), keeps Memory/NAT/Evaluations disabled by default, bounds iterations/tokens, pins `AllowedTools` to the Gateway tool set, and includes independent teardown verification. Not affiliated with or endorsed by AWS.
 
 ## Screenshots (live AWS-hosted UI & redacted receipts)
 
@@ -116,11 +116,11 @@ Cross-platform Python scripts (`scripts/deploy.py`, `scripts/destroy.py`, `scrip
 | --- | --- |
 | Offline static preview | Open [catalog/agentcore-member-services/](../../catalog/agentcore-member-services/) locally (simulated, zero AWS) |
 | Plan | `python scripts/plan.py --run-id DemoRun01` (or `scripts/plan.sh --run-id DemoRun01`) |
-| Deploy live AWS app | `python scripts/deploy.py --run-id DemoRun01 --sandbox-confirm yes-sandbox --region us-west-2` |
+| Deploy live AWS app | `python scripts/deploy.py --run-id DemoRun01 --sandbox-confirm yes-sandbox --allowed-account-id <12-digit-account-id> --region us-west-2` |
 | Validate & play | `python scripts/validate.py --run-id DemoRun01 --region us-west-2 --demo-password "<password>" --redact` (or `--offline`) |
 | Destroy & verify | `python scripts/destroy.py --run-id DemoRun01 --region us-west-2 --redact` |
 
-Deploy refuses to run without `--sandbox-confirm yes-sandbox`, prints the live `web_app_url` and temporary `demo-teller` password once to stdout, and writes non-secret inventory under `.runs/` (`.runs/` is gitignored).
+Deploy refuses to run without `--sandbox-confirm yes-sandbox` and a matching `--allowed-account-id` (or `ACMS_ALLOWED_ACCOUNT_ID`), prints the live `web_app_url` and temporary `demo-teller` password once to stdout, and writes non-secret inventory under `.runs/` (`.runs/` is gitignored).
 
 ## Price card (estimate, unmeasured on invoice)
 
@@ -147,7 +147,7 @@ List prices reviewed **2026-12-21** from [AgentCore pricing](https://aws.amazon.
 | `infra/template.yaml` | CloudFormation: IAM (5 roles), Cognito UserPool/Client, HTTP API + JWT Authorizer, DynamoDB `PAY_PER_REQUEST` table, LogGroups, 2 Lambdas, PolicyEngine, Gateway, GatewayTarget, 3 Cedar Policies, Harness, ResourcePolicy |
 | `infra/cedar/` | Reference Cedar statements (`permit_safe_tools.cedar` with `<= 5000` auto-disbursement, `forbid_disburse.cedar` with `> 5000`) |
 | `scripts/` | Cross-platform `plan.py`, `deploy.py`, `validate.py`, `destroy.py` + shell wrappers |
-| `tests/` | Offline unit + template + webapp BFF validation (`52` passed, `1` skipped when `cfn-lint` is absent, zero AWS credentials) |
+| `tests/` | Offline unit + template + webapp BFF validation (`57` passed, `1` skipped when `cfn-lint` is absent, zero AWS credentials) |
 | `fixtures/` | Synthetic members, loans, products |
 | `docs/screenshots/` | Live AWS-hosted UI (including SVG diagrams & DynamoDB ledger) + redacted 12/12 validation & 17/17 destroy screenshots |
 | `../../catalog/agentcore-member-services/` | Offline interactive browser preview (static simulation) |
@@ -163,7 +163,7 @@ python -m unittest discover -s tests -v
 
 1. Use an isolated sandbox account and pinned region (`us-west-2` default) with Bedrock model access for `amazon.nova-lite-v1:0`.
 2. `python scripts/plan.py --run-id YourRun01`
-3. `python scripts/deploy.py --run-id YourRun01 --sandbox-confirm yes-sandbox --region us-west-2` (note the printed `web_app_url` and generated `demo-teller` password).
+3. `python scripts/deploy.py --run-id YourRun01 --sandbox-confirm yes-sandbox --allowed-account-id <12-digit-account-id> --region us-west-2` (note the printed `web_app_url` and generated `demo-teller` password).
 4. `python scripts/validate.py --run-id YourRun01 --region us-west-2 --demo-password "<password>" --redact` and confirm `summary.passed == true` (**12/12 checks**).
 5. Open `web_app_url` in your browser, sign in as `demo-teller`, walk the 3-step tour (`APP-1001` onboarding, `$2,500` auto-disbursement persisted to DynamoDB, `$12,000` Policy DENY), and inspect **How it works** (SVG diagrams, Cost Estimate, Cedar rules, CloudWatch Audit Logs).
 6. When finished exploring, tear down every resource and verify cleanup: `python scripts/destroy.py --run-id YourRun01 --region us-west-2 --redact` and confirm `clean: true` and `remaining: []`.

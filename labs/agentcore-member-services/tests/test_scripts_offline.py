@@ -8,12 +8,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 LAB_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = LAB_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from common import redact_account_ids  # noqa: E402
+from deploy import deploy_stack, normalize_caller_principal_arn, validate_allowed_account_id  # noqa: E402
 from validate import _mcp_endpoint  # noqa: E402
 
 
@@ -109,6 +111,58 @@ class ScriptOfflineTests(unittest.TestCase):
         scrubbed = redact_account_ids(raw)
         self.assertNotIn("123456789012", scrubbed)
         self.assertIn("<account-id>", scrubbed)
+
+    def test_deploy_requires_valid_allowed_account_id(self) -> None:
+        for bad_args in ([], ["--allowed-account-id", "not-an-account"]):
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "deploy.py"),
+                    "--run-id",
+                    "DemoRun01",
+                    "--sandbox-confirm",
+                    "yes-sandbox",
+                    *bad_args,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 2)
+        self.assertEqual(validate_allowed_account_id("123456789012"), "123456789012")
+        with self.assertRaises(ValueError):
+            validate_allowed_account_id("12345")
+
+    def test_deploy_rejects_account_mismatch_before_cfn(self) -> None:
+        ident_proc = subprocess.CompletedProcess(
+            args=["aws", "sts", "get-caller-identity"],
+            returncode=0,
+            stdout=json.dumps({"Account": "999999999999", "Arn": "arn:aws:iam::999999999999:user/dev"}),
+            stderr="",
+        )
+        with (
+            mock.patch("deploy.require_aws_cli"),
+            mock.patch("deploy._run_aws", return_value=ident_proc) as mock_aws,
+        ):
+            with self.assertRaises(RuntimeError):
+                deploy_stack(
+                    run_id="DemoRun01",
+                    allowed_account_id="123456789012",
+                )
+        mock_aws.assert_called_once()
+
+    def test_normalize_caller_principal_arn(self) -> None:
+        self.assertEqual(
+            normalize_caller_principal_arn("arn:aws:iam::123456789012:user/operator"),
+            "arn:aws:iam::123456789012:user/operator",
+        )
+        self.assertEqual(
+            normalize_caller_principal_arn("arn:aws:sts::123456789012:assumed-role/AdminRole/session-1"),
+            "arn:aws:iam::123456789012:role/AdminRole",
+        )
+        for bad in ("arn:aws:iam::123456789012:root", "arn:aws:iam::123:user/short", ""):
+            with self.assertRaises(ValueError):
+                normalize_caller_principal_arn(bad)
 
 
 if __name__ == "__main__":
