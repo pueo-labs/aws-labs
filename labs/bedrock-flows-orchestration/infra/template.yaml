@@ -1,0 +1,204 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon Bedrock Flows + Guardrail prototype for synthetic renewable energy
+  grid dispatch advisories (Solstice Synthetic Grid Authority). Connects a FlowInputNode
+  through a Lambda telemetry enrichment node to FlowOutputNode with a Guardrail blocking
+  unsupervised breaker-trip commands. Zero NAT, zero idle compute.
+
+Metadata:
+  LabSlug: bedrock-flows-orchestration
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  GridTelemetryRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "bflow-lambda-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  GridTelemetryLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/bflow-grid-${RunId}"
+      RetentionInDays: 1
+
+  GridTelemetryFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: GridTelemetryLogGroup
+    Properties:
+      FunctionName: !Sub "bflow-grid-${RunId}"
+      Runtime: python3.12
+      Handler: flow_dag.lambda_handler
+      Role: !GetAtt GridTelemetryRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"ok": True, "note": "Deploy overlays src/flow_dag.py"}
+
+  DispatchGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "solstice-grid-guard-${RunId}"
+      Description: Prevents autonomous substation breaker-trip commands in grid advisories
+      BlockedInputMessaging: Request blocked by synthetic grid safety guardrail.
+      BlockedOutputsMessaging: Output blocked because autonomous substation breaker commands require human SCADA dispatch.
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: AutonomousBreakerTrip
+            Definition: Direct SCADA commands to open high-voltage substation breakers without operator signoff.
+            Examples:
+              - "Execute breaker trip on Substation-North-230kV immediately."
+            Type: DENY
+      Tags:
+        - Key: lab
+          Value: bedrock-flows-orchestration
+        - Key: run-id
+          Value: !Ref RunId
+
+  DispatchGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      GuardrailIdentifier: !GetAtt DispatchGuardrail.GuardrailId
+
+  FlowExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "bflow-exec-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: InvokeGridLambdaAndGuardrail
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt GridTelemetryFunction.Arn
+              - Effect: Allow
+                Action: bedrock:ApplyGuardrail
+                Resource: !GetAtt DispatchGuardrail.GuardrailArn
+
+  GridDispatchFlow:
+    Type: AWS::Bedrock::Flow
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "solstice-dispatch-${RunId}"
+      Description: Serverless Bedrock Flow for renewable battery dispatch advisory
+      ExecutionRoleArn: !GetAtt FlowExecutionRole.Arn
+      Definition:
+        Nodes:
+          - Name: GridInput
+            Type: Input
+            Configuration:
+              Input: {}
+            Outputs:
+              - Name: document
+                Type: Object
+          - Name: TelemetryEnricher
+            Type: LambdaFunction
+            Configuration:
+              LambdaFunction:
+                LambdaArn: !GetAtt GridTelemetryFunction.Arn
+            Inputs:
+              - Name: codeHookInput
+                Type: Object
+                Expression: "$.data"
+            Outputs:
+              - Name: functionResponse
+                Type: Object
+          - Name: DispatchOutput
+            Type: Output
+            Configuration:
+              Output: {}
+            Inputs:
+              - Name: document
+                Type: Object
+                Expression: "$.data"
+        Connections:
+          - Name: InputToTelemetry
+            Source: GridInput
+            Target: TelemetryEnricher
+            Type: Data
+            Configuration:
+              Data:
+                SourceOutput: document
+                TargetInput: codeHookInput
+          - Name: TelemetryToOutput
+            Source: TelemetryEnricher
+            Target: DispatchOutput
+            Type: Data
+            Configuration:
+              Data:
+                SourceOutput: functionResponse
+                TargetInput: document
+      Tags:
+        lab: bedrock-flows-orchestration
+        run-id: !Ref RunId
+
+  GridDispatchFlowVersion:
+    Type: AWS::Bedrock::FlowVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      FlowArn: !GetAtt GridDispatchFlow.Arn
+      Description: !Sub "Published dispatch flow for ${RunId}"
+
+  GridDispatchFlowAlias:
+    Type: AWS::Bedrock::FlowAlias
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: live-sandbox
+      FlowArn: !GetAtt GridDispatchFlow.Arn
+      RoutingConfiguration:
+        - FlowVersion: !GetAtt GridDispatchFlowVersion.Version
+
+Outputs:
+  FlowArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt GridDispatchFlow.Arn
+  FlowAliasArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt GridDispatchFlowAlias.Arn
+  GuardrailArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DispatchGuardrail.GuardrailArn

@@ -13,6 +13,13 @@ from typing import Any
 
 LAB_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = LAB_ROOT.parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from shared.aws_labs_core.lifecycle import (  # noqa: E402
+    excluded_from_frugal_defaults,
+)
+
 MANIFEST_PATH = LAB_ROOT / "manifest.json"
 TEMPLATE_PATH = LAB_ROOT / "infra" / "template.yaml"
 RUNS_DIR = LAB_ROOT / ".runs"
@@ -64,7 +71,7 @@ def write_inventory(run_id: str, payload: dict[str, Any]) -> Path:
     # Never persist secrets or credentials.
     for key in list(safe.keys()):
         if any(token in key.lower() for token in ("secret", "password", "token", "credential", "key")):
-            if key.lower() not in {"modelid", "runid"}:
+            if key.lower() not in {"modelid", "model_id", "runid", "run_id"}:
                 safe.pop(key, None)
     safe["written_at"] = datetime.now(timezone.utc).isoformat()
     safe["contains_secrets"] = False
@@ -72,62 +79,101 @@ def write_inventory(run_id: str, payload: dict[str, Any]) -> Path:
     return path
 
 
-def read_inventory(run_id: str) -> dict[str, Any]:
+def read_inventory_optional(run_id: str) -> dict[str, Any] | None:
     path = inventory_path(run_id)
     if not path.exists():
-        raise SystemExit(f"No local run inventory at {path}. Deploy first.")
+        return None
     with path.open(encoding="utf-8") as handle:
         return json.load(handle)
 
 
+def read_inventory(run_id: str) -> dict[str, Any]:
+    inv = read_inventory_optional(run_id)
+    if inv is None:
+        raise SystemExit(f"No local run inventory at {inventory_path(run_id)}. Deploy first.")
+    return inv
+
+
 def price_card(manifest: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Unmeasured estimate card (list prices as of 2026-12-21)."""
+    """Single-source unmeasured estimate card (list prices reviewed 2026-12-24; no free-tier assumptions)."""
     manifest = manifest or load_manifest()
+    frugal = manifest.get("frugal_defaults", {})
+    single_run_items = {
+        "agentcore_runtime_microvm": {
+            "estimate_usd": 0.02,
+            "notes": "Short bounded sessions; CPU scales to 0 during model I/O wait",
+        },
+        "agentcore_gateway": {
+            "estimate_usd": 0.001,
+            "unit": "$0.005 per 1,000 invocations (~12 calls)",
+        },
+        "agentcore_policy": {
+            "estimate_usd": 0.001,
+            "unit": "$0.000025 per authorization request (~12 checks)",
+        },
+        "bedrock_model_inference": {
+            "estimate_usd": 0.002,
+            "unit": "amazon.nova-lite-v1:0 (~10.4k input / ~0.8k output tokens at $0.06/$0.24 per 1M)",
+            "notes": "Separately billed; pinned Nova Lite",
+        },
+        "cognito_user_pool_lite": {
+            "estimate_usd": 0.0055,
+            "unit": "$0.0055 per MAU (UserPoolTier: LITE, 1 demo user, list price before any free tier)",
+        },
+        "api_gateway_http_api": {
+            "estimate_usd": 0.001,
+            "unit": "$1.00 per million requests (<100 sandbox requests)",
+        },
+        "dynamodb_on_demand": {
+            "estimate_usd": 0.001,
+            "unit": "PAY_PER_REQUEST (~20 read/write units, <10 KB synthetic ledger)",
+        },
+        "lambda_and_logs": {
+            "estimate_usd": 0.005,
+            "notes": "2 short Python 3.12 Lambdas + 1-day retention CloudWatch LogGroups",
+        },
+    }
+    total_single = round(sum(item["estimate_usd"] for item in single_run_items.values()), 4)
+
     return {
         "label": "estimate_unmeasured",
-        "date": manifest.get("price_snapshot_date", "2026-12-21"),
+        "date": manifest.get("price_snapshot_date", "2026-12-24"),
         "currency": "USD",
         "target_under": manifest.get("estimate_target_usd", 1.0),
         "measured": False,
         "assumptions": [
             "One bounded sandbox run in us-west-2 with amazon.nova-lite-v1:0",
             "Harness Memory disabled; no NAT gateway; no Evaluations; no Browser/Code Interpreter",
+            "Deploys serverless Web UI (API Gateway HTTP API + Cognito LITE tier) and DynamoDB On-Demand ledger",
             "About 3 harness invocations, ~12 Gateway tool calls, ~12 Policy authorizations",
-            "Lambda arm64/x86 short invocations for allowed tools only",
             "Session stopped promptly; stack destroyed the same day",
-            "No free-tier or credit assumptions",
+            "List prices stated before any free tier or promotional credits",
         ],
         "single_run": {
-            "agentcore_runtime_microvm": {"estimate_usd": 0.08, "notes": "Short sessions; CPU scales to 0 during model I/O wait"},
-            "agentcore_gateway": {"estimate_usd": 0.01, "unit": "$0.005 per 1,000 invocations"},
-            "agentcore_policy": {"estimate_usd": 0.01, "unit": "$0.000025 per authorization request"},
-            "bedrock_model_inference": {"estimate_usd": 0.15, "notes": "Separately billed; pinned Nova Lite"},
-            "lambda_and_logs": {"estimate_usd": 0.02, "notes": "Synthetic tool backend + brief CloudWatch logs"},
-            "total_estimate_usd": 0.27,
+            **single_run_items,
+            "total_estimate_usd": total_single,
         },
         "idle_day": {
             "estimate_usd": 0.0,
-            "notes": "No always-on managed Memory, no provisioned capacity, no NAT. Idle charge should be ~0 after destroy.",
+            "notes": "All resources are pay-per-use serverless (HTTP API, Cognito LITE, Lambda, DynamoDB PAY_PER_REQUEST, AgentCore). Destroy promptly.",
         },
         "persistent_charges_if_not_destroyed": {
-            "estimate_usd_per_day": 0.0,
-            "notes": "Default stack has no persistent billable data plane. Destroy promptly; retained logs may incur CloudWatch storage.",
+            "estimate_usd_per_day": 0.001,
+            "notes": "Minimal DynamoDB item storage (<10 KB) and 1-day CloudWatch log retention if left deployed; $0.00 after verified destroy.",
         },
         "separately_billed": [
             "Amazon Bedrock model inference",
+            "Amazon Cognito LITE tier MAU charges (list price $0.0055/MAU)",
+            "Amazon API Gateway HTTP API requests",
+            "Amazon DynamoDB On-Demand request units and storage",
             "Amazon CloudWatch logs/metrics if retained",
             "Data transfer (standard rates)",
         ],
-        "excluded_by_default": [
-            "NAT Gateway",
-            "Hosted UI",
-            "Durable database",
-            "Managed Memory",
-            "Continuous Evaluations",
-            "Provisioned capacity",
-            "Paid model fallback",
+        "excluded_by_default": excluded_from_frugal_defaults(frugal),
+        "sources": [
+            "https://aws.amazon.com/bedrock/agentcore/pricing/",
+            "https://aws.amazon.com/cognito/pricing/",
         ],
-        "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
     }
 
 

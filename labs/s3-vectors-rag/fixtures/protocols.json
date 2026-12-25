@@ -1,0 +1,42 @@
+[
+  {
+    "key": "PROT-ONC-301-DOSING",
+    "metadata": {
+      "trial_id": "ONC-301",
+      "phase": "phase_3",
+      "status": "active",
+      "confidentiality": "approved_investigator",
+      "excerpt_text": "Cohort B receives 120 mg oral dose once daily with hepatic panel monitoring at Day 14 and Day 28."
+    }
+  },
+  {
+    "key": "PROT-ONC-301-EXCLUSION",
+    "metadata": {
+      "trial_id": "ONC-301",
+      "phase": "phase_3",
+      "status": "active",
+      "confidentiality": "approved_investigator",
+      "excerpt_text": "Exclusion criteria: eGFR below 45 mL/min or concurrent strong CYP3A4 inhibitor within 14 days prior to baseline."
+    }
+  },
+  {
+    "key": "PROT-ONC-109-RETIRED",
+    "metadata": {
+      "trial_id": "ONC-109",
+      "phase": "phase_1",
+      "status": "retired",
+      "confidentiality": "approved_investigator",
+      "excerpt_text": "Superseded Phase-1 dose escalation schedule (200 mg twice daily); discontinued due to grade-3 fatigue."
+    }
+  },
+  {
+    "key": "PROT-CARD-204-BIOMARKER",
+    "metadata": {
+      "trial_id": "CARD-204",
+      "phase": "phase_2",
+      "status": "active",
+      "confidentiality": "restricted_dsmb",
+      "excerpt_text": "Unblinded DSMB interim safety boundary for cardiac troponin elevation (>3x ULN)."
+    }
+  }
+]

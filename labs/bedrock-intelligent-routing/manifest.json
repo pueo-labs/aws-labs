@@ -1,0 +1,39 @@
+{
+  "slug": "bedrock-intelligent-routing",
+  "title": "Bedrock Intelligent Prompt Routing & Application Inference Profiles: SaaS AI FinOps",
+  "version": "0.1.0",
+  "industry": "B2B SaaS Customer Operations & AI FinOps",
+  "aws_services": [
+    "Amazon Bedrock Intelligent Prompt Router (AWS::Bedrock::IntelligentPromptRouter)",
+    "Amazon Bedrock Application Inference Profile (AWS::Bedrock::ApplicationInferenceProfile)",
+    "Amazon Bedrock Prompt Management (AWS::Bedrock::Prompt + PromptVersion)",
+    "AWS Lambda"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Kestrel Synthetic Support Cloud / Multi-Tier Ticket Triage & Per-Tenant Cost Attribution",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.08,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-routing.html",
+    "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-create.html",
+    "https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-management.html",
+    "https://aws.amazon.com/bedrock/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated via a local prompt-routing and Nova model-tier cost benchmark simulator; zero AWS spend incurred."
+  ]
+}

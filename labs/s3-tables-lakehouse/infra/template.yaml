@@ -1,0 +1,161 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon S3 Tables (managed Apache Iceberg) + Athena WorkGroup cost-cutoff
+  lakehouse for synthetic cold-chain container telemetry (Meridian Synthetic Logistics).
+  Demonstrates automated Iceberg compaction/snapshot expiry and strict Athena
+  BytesScannedCutoffPerQuery guardrails. Zero NAT, zero idle compute.
+
+Metadata:
+  LabSlug: s3-tables-lakehouse
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  QueryBytesCutoff:
+    Type: Number
+    Default: 104857600
+    MinValue: 10485760
+    Description: Athena per-query hard scan cutoff in bytes (default 100 MB).
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  ColdChainTableBucket:
+    Type: AWS::S3Tables::TableBucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableBucketName: !Sub "s3tbl-cold-${AWS::AccountId}-${RunId}"
+      EncryptionConfiguration:
+        SSEAlgorithm: AES256
+      UnreferencedFileRemoval:
+        Status: Enabled
+        UnreferencedDays: 1
+        NoncurrentDays: 1
+      Tags:
+        - Key: lab
+          Value: s3-tables-lakehouse
+        - Key: run-id
+          Value: !Ref RunId
+
+  TelemetryNamespace:
+    Type: AWS::S3Tables::Namespace
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableBucketARN: !GetAtt ColdChainTableBucket.TableBucketARN
+      Namespace: coldchain_telemetry
+
+  ContainerReadingsTable:
+    Type: AWS::S3Tables::Table
+    Condition: IsSandboxConfirmed
+    DependsOn: TelemetryNamespace
+    Properties:
+      TableBucketARN: !GetAtt ColdChainTableBucket.TableBucketARN
+      Namespace: coldchain_telemetry
+      TableName: container_readings
+      OpenTableFormat: ICEBERG
+      Compaction:
+        Status: enabled
+        TargetFileSizeMB: 64
+      SnapshotManagement:
+        Status: enabled
+        MaxSnapshotAgeHours: 24
+        MinSnapshotsToKeep: 1
+      IcebergMetadata:
+        IcebergSchema:
+          SchemaFieldList:
+            - Name: shipment_date
+              Type: string
+              Required: true
+            - Name: corridor_id
+              Type: string
+              Required: true
+            - Name: container_id
+              Type: string
+              Required: true
+            - Name: temp_c
+              Type: double
+              Required: true
+            - Name: excursion_flag
+              Type: boolean
+              Required: true
+      Tags:
+        - Key: lab
+          Value: s3-tables-lakehouse
+        - Key: run-id
+          Value: !Ref RunId
+
+  AthenaResultsBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireQueryResultsAfterOneDay
+            Status: Enabled
+            ExpirationInDays: 1
+
+  ColdChainAthenaWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "s3tbl-wg-${RunId}"
+      Description: Cost-capped Athena WorkGroup for cold-chain Iceberg analytics
+      RecursiveDeleteOption: true
+      State: ENABLED
+      WorkGroupConfiguration:
+        BytesScannedCutoffPerQuery: !Ref QueryBytesCutoff
+        EnforceWorkGroupConfiguration: true
+        PublishCloudWatchMetricsEnabled: false
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${AthenaResultsBucket}/results/"
+          EncryptionConfiguration:
+            EncryptionOption: SSE_S3
+
+  ExcursionPrunedQuery:
+    Type: AWS::Athena::NamedQuery
+    Condition: IsSandboxConfirmed
+    Properties:
+      Database: coldchain_telemetry
+      Name: !Sub "excursions-pruned-${RunId}"
+      Description: Partition-pruned cold-chain excursion query (low bytes scanned)
+      WorkGroup: !Ref ColdChainAthenaWorkGroup
+      QueryString: >
+        SELECT corridor_id, container_id, MAX(temp_c) AS peak_temp_c
+        FROM container_readings
+        WHERE shipment_date = '2026-12-20' AND corridor_id = 'NRT-SEA' AND excursion_flag = true
+        GROUP BY corridor_id, container_id;
+
+Outputs:
+  TableBucketArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ColdChainTableBucket.TableBucketARN
+  TableArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ContainerReadingsTable.TableARN
+  AthenaWorkGroupName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref ColdChainAthenaWorkGroup
+  AthenaResultsBucketName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref AthenaResultsBucket

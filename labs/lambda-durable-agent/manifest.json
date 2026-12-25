@@ -1,0 +1,38 @@
+{
+  "slug": "lambda-durable-agent",
+  "title": "AWS Lambda Durable Functions: Checkpoint-and-Replay Human-in-the-Loop Regulatory Agent",
+  "version": "0.1.0",
+  "industry": "Biotech & Pharmaceutical Regulatory Operations",
+  "aws_services": [
+    "AWS Lambda Durable Functions (AWS::Lambda::Function DurableConfig)",
+    "Amazon Bedrock Converse (Strands-style agent step)",
+    "Amazon DynamoDB (On-Demand PAY_PER_REQUEST)",
+    "Amazon CloudWatch Logs"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Helios Synthetic Biopharma / Adverse Event Regulatory Filing Signoff Workflow",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.06,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": "dynamodb_on_demand_pay_per_request",
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-lambda-function.html",
+    "https://aws.amazon.com/lambda/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated using a deterministic checkpoint-and-replay durable execution engine proving zero redundant LLM invocations across pause/resume and crash recovery; zero AWS spend incurred."
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "clearinghouse": "Aurelia Synthetic Clearinghouse",
+  "accounts": [
+    {"account_id": "BANK-A-SETTLE", "balance_cents": 500000},
+    {"account_id": "BANK-B-SETTLE", "balance_cents": 250000}
+  ],
+  "transfers": [
+    {"idempotency_key": "TX-9001", "from_account": "BANK-A-SETTLE", "to_account": "BANK-B-SETTLE", "amount_cents": 125000},
+    {"idempotency_key": "TX-9001", "from_account": "BANK-A-SETTLE", "to_account": "BANK-B-SETTLE", "amount_cents": 125000},
+    {"idempotency_key": "TX-9002", "from_account": "BANK-B-SETTLE", "to_account": "BANK-A-SETTLE", "amount_cents": 9999999}
+  ]
+}

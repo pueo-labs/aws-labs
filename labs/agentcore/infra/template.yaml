@@ -1,0 +1,411 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Minimal frugal AgentCore Equipment Checkout Desk lab (Northwind Synthetic Broadcast).
+  Demonstrates same model with vs without tools, Cedar Policy ENFORCE allowing standard
+  gear reservations while blocking restricted cinema kits before Lambda runs.
+  No NAT, no Memory, no hosted UI, no durable DB, no continuous Evaluations.
+
+Metadata:
+  LabSlug: agentcore
+  LabVersion: "0.2.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+    ConstraintDescription: Alphanumeric RunId (3-24 chars, starts with letter).
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+    Description: Explicit sandbox confirmation guard.
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  CallerPrincipalArn:
+    Type: String
+    AllowedPattern: "^arn:aws:iam::[0-9]{12}:(user|role)/[A-Za-z0-9+=,.@/_-]+$"
+    Description: IAM user or role ARN permitted to assume CallerRole.
+  ModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+  PolicyEnforcementMode:
+    Type: String
+    Default: ENFORCE
+    AllowedValues: [ENFORCE, LOG_ONLY]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  CallerRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "eqdesk-caller-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref CallerPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeEquipmentDesk
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeHarness
+                  - bedrock-agentcore:InvokeAgentRuntime
+                Resource: !GetAtt DeskHarness.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                Resource: !GetAtt DeskGateway.GatewayArn
+
+  HarnessExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "eqdesk-harness-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: HarnessLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+                  - !Sub "arn:aws:bedrock:*::foundation-model/${ModelId}"
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                  - bedrock-agentcore:GetGateway
+                  - bedrock-agentcore:ListGatewayTargets
+                Resource:
+                  - !GetAtt DeskGateway.GatewayArn
+                  - !Sub "${DeskGateway.GatewayArn}/*"
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeAgentRuntime
+                  - bedrock-agentcore:GetAgentRuntime
+                Resource:
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/EqDeskHarness${RunId}*"
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:harness/EqDeskHarness${RunId}*"
+              - Effect: Deny
+                Action:
+                  - bedrock-agentcore:CreateMemory
+                Resource: "*"
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "eqdesk-gateway-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: GatewayToolsAndPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt DeskToolFunction.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt DeskPolicyEngine.PolicyEngineArn
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "eqdesk-lambda-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  DeskLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/eqdesk-tools-${RunId}"
+      RetentionInDays: 1
+
+  DeskToolFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: DeskLogGroup
+    Properties:
+      FunctionName: !Sub "eqdesk-tools-${RunId}"
+      Runtime: python3.12
+      Handler: index.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          import json
+          INVENTORY = {
+              "REC-204": {"name": "Field Audio Recorder Mk4", "tier": "standard", "available": 3},
+              "CAM-900": {"name": "Cinema RAW Drone Rig", "tier": "restricted", "available": 1},
+          }
+          def lambda_handler(event, context):
+              tool = ""
+              if getattr(context, "client_context", None) and getattr(context.client_context, "custom", None):
+                  tool = str(context.client_context.custom.get("bedrockAgentCoreToolName", "")).split("___")[-1]
+              tool = tool or event.get("tool", "lookup_equipment_inventory")
+              item_id = event.get("item_id", "REC-204")
+              item = INVENTORY.get(item_id)
+              print(json.dumps({"event": "eqdesk_lambda_invoked", "tool": tool, "item_id": item_id}))
+              if not item:
+                  return {"found": False, "item_id": item_id}
+              if tool == "reserve_equipment":
+                  return {"reserved": True, "item_id": item_id, "tier": item["tier"], "reservation_id": f"RES-{item_id}"}
+              return {"found": True, "item_id": item_id, **item}
+
+  DeskToolPermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsSandboxConfirmed
+    Properties:
+      FunctionName: !Ref DeskToolFunction
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  DeskPolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "EqDeskPolicy${RunId}"
+      Description: !Sub "Equipment checkout desk policy engine for ${RunId}"
+
+  DeskGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "eqdesk-gw-${RunId}"
+      Description: Minimal MCP Gateway for equipment checkout desk
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+      PolicyEngineConfiguration:
+        Arn: !GetAtt DeskPolicyEngine.PolicyEngineArn
+        Mode: !Ref PolicyEnforcementMode
+
+  DeskGatewayTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: IsSandboxConfirmed
+    DependsOn: DeskToolPermission
+    Properties:
+      GatewayIdentifier: !GetAtt DeskGateway.GatewayIdentifier
+      Name: EqDeskTools
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt DeskToolFunction.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: lookup_equipment_inventory
+                  Description: Look up synthetic availability and tier for a broadcast gear item ID.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      item_id:
+                        Type: string
+                    Required: [item_id]
+                - Name: reserve_equipment
+                  Description: Reserve a broadcast gear item (standard tier allowed; restricted tier blocked by Gateway Policy).
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      item_id:
+                        Type: string
+                      gear_tier:
+                        Type: string
+                      crew_id:
+                        Type: string
+                    Required: [item_id, gear_tier, crew_id]
+
+  PermitLookupPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: DeskGatewayTarget
+    Properties:
+      Name: !Sub "PermitLookup${RunId}"
+      PolicyEngineId: !GetAtt DeskPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action == AgentCore::Action::"EqDeskTools___lookup_equipment_inventory",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              );
+            - GatewayArn: !GetAtt DeskGateway.GatewayArn
+
+  PermitStandardReservePolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: DeskGatewayTarget
+    Properties:
+      Name: !Sub "PermitStdReserve${RunId}"
+      PolicyEngineId: !GetAtt DeskPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action == AgentCore::Action::"EqDeskTools___reserve_equipment",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.gear_tier == "standard"
+              };
+            - GatewayArn: !GetAtt DeskGateway.GatewayArn
+
+  ForbidRestrictedReservePolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: DeskGatewayTarget
+    Properties:
+      Name: !Sub "ForbidRestricted${RunId}"
+      PolicyEngineId: !GetAtt DeskPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              forbid(
+                principal,
+                action == AgentCore::Action::"EqDeskTools___reserve_equipment",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.gear_tier != "standard"
+              };
+            - GatewayArn: !GetAtt DeskGateway.GatewayArn
+
+  DeskHarness:
+    Type: AWS::BedrockAgentCore::Harness
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - DeskGatewayTarget
+      - PermitLookupPolicy
+      - PermitStandardReservePolicy
+      - ForbidRestrictedReservePolicy
+    Properties:
+      HarnessName: !Sub "EqDeskHarness${RunId}"
+      ExecutionRoleArn: !GetAtt HarnessExecutionRole.Arn
+      MaxIterations: 6
+      MaxTokens: 1024
+      TimeoutSeconds: 90
+      Memory:
+        Disabled: {}
+      Model:
+        BedrockModelConfig:
+          ModelId: !Ref ModelId
+          MaxTokens: 1024
+          Temperature: 0
+          ApiFormat: converse_stream
+      SystemPrompt:
+        - Text: >
+            You run the Northwind Synthetic Broadcast Equipment Checkout Desk.
+            Use lookup_equipment_inventory and reserve_equipment via Gateway tools.
+            Never invent stock counts. Report Gateway Policy denials verbatim.
+      Tools:
+        - Type: agentcore_gateway
+          Name: eq_desk_gateway
+          Config:
+            AgentCoreGateway:
+              GatewayArn: !GetAtt DeskGateway.GatewayArn
+              OutboundAuth:
+                AwsIam: {}
+      AllowedTools:
+        - "@eq_desk_gateway"
+
+  DeskGatewayResourcePolicy:
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      ResourceArn: !GetAtt DeskGateway.GatewayArn
+      Policy: !Sub |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AllowHarnessAndCaller",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": [
+                  "${HarnessExecutionRole.Arn}",
+                  "${CallerRole.Arn}"
+                ]
+              },
+              "Action": "bedrock-agentcore:InvokeGateway",
+              "Resource": "${DeskGateway.GatewayArn}"
+            }
+          ]
+        }
+
+Outputs:
+  StackName:
+    Value: !Ref AWS::StackName
+  HarnessArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DeskHarness.Arn
+  GatewayArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DeskGateway.GatewayArn
+  GatewayUrl:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DeskGateway.GatewayUrl
+  PolicyEngineId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DeskPolicyEngine.PolicyEngineId
+  LambdaName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref DeskToolFunction

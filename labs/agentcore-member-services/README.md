@@ -124,19 +124,19 @@ Deploy refuses to run without `--sandbox-confirm yes-sandbox` and a matching `--
 
 ## Price card (estimate, unmeasured on invoice)
 
-List prices reviewed **2026-12-21** from [AgentCore pricing](https://aws.amazon.com/bedrock/agentcore/pricing/). Target under $1 for one bounded sandbox run remains an **estimate until reconciled on an AWS billing statement**. No free-tier or credit assumptions.
+List prices reviewed **2026-12-24** from [AgentCore pricing](https://aws.amazon.com/bedrock/agentcore/pricing/) and [Cognito pricing](https://aws.amazon.com/cognito/pricing/). Target under $1 for one bounded sandbox run remains an **estimate until reconciled on an AWS billing statement**. List prices are stated before any free tier or promotional credits.
 
 | Scope | Estimate (USD) | Notes |
 | --- | --- | --- |
-| Single bounded run | ~0.27 - ~0.28 | Plan card baseline `~$0.27` + serverless HTTP API / Cognito / DynamoDB `PAY_PER_REQUEST` (~$0.01) |
-| Idle day (while deployed, unused) | ~0.00 | 100% serverless (HTTP API, Cognito, Lambda, DynamoDB On-Demand `PAY_PER_REQUEST`, AgentCore pay-per-use); no NAT, no EC2/ECS, no Memory |
-| Idle day (after destroy) | ~0.00 | Verified full-stack deletion + 1-day CloudWatch log retention |
+| Single bounded run | ~0.0365 | Single-source `scripts/common.py` card: AgentCore Runtime (~$0.02) + Gateway (~$0.001) + Policy (~$0.001) + Nova Lite (~$0.002) + Cognito LITE tier ($0.0055/MAU for 1 demo user) + HTTP API (~$0.001) + DynamoDB On-Demand (~$0.001) + Lambda/Logs (~$0.005) |
+| Idle day (while deployed, unused) | ~0.00 | 100% serverless (HTTP API, Cognito LITE, Lambda, DynamoDB On-Demand `PAY_PER_REQUEST`, AgentCore pay-per-use); no NAT, no EC2/ECS, no Memory |
+| Persistent charges if not destroyed | ~0.001/day | Minimal DynamoDB item storage (<10 KB) and 1-day CloudWatch log retention if left deployed; `$0.00` after verified destroy |
 
-**Assumptions:** `us-west-2`; `amazon.nova-lite-v1:0`; Memory disabled; DynamoDB `PAY_PER_REQUEST`; bounded interactive session; stack destroyed after testing.
+**Assumptions:** `us-west-2`; `amazon.nova-lite-v1:0`; Memory disabled; Cognito `UserPoolTier: LITE`; DynamoDB `PAY_PER_REQUEST`; bounded interactive session; stack destroyed after testing.
 
-**Separately billed:** Bedrock model inference, API Gateway HTTP API requests, DynamoDB On-Demand request units (minimal KB item storage), Cognito MAUs (0-cost at 1 demo user / standard tier), CloudWatch retention, data transfer.
+**Separately billed:** Bedrock model inference, API Gateway HTTP API requests, DynamoDB On-Demand request units (minimal KB item storage), Cognito LITE tier MAUs ($0.0055/MAU list price before any free tier), CloudWatch retention, data transfer.
 
-**Excluded by default:** NAT gateway, EC2/ECS/Fargate, provisioned databases, always-on managed Memory, continuous Evaluations, provisioned capacity, paid fallback.
+**Excluded by default (derived from `manifest.json` `frugal_defaults`):** NAT gateway, always-on managed Memory, continuous Evaluations, provisioned capacity, paid model fallback.
 
 ## Layout
 

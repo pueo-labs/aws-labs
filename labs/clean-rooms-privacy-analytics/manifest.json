@@ -1,0 +1,40 @@
+{
+  "slug": "clean-rooms-privacy-analytics",
+  "title": "AWS Clean Rooms: Differential Privacy Multi-Party Cohort Overlap Analytics",
+  "version": "0.1.0",
+  "industry": "Retail Media & Healthcare Cohort Insights",
+  "aws_services": [
+    "AWS Clean Rooms Collaboration (AWS::CleanRooms::Collaboration)",
+    "AWS Clean Rooms Membership (AWS::CleanRooms::Membership)",
+    "AWS Clean Rooms ConfiguredTable (AWS::CleanRooms::ConfiguredTable)",
+    "AWS Clean Rooms PrivacyBudgetTemplate (Differential Privacy)",
+    "AWS Glue Data Catalog + Amazon S3"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Bayside Synthetic Health & Retail Media / Privacy-Preserving Preventive Screening Cohort Overlap",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.25,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/clean-rooms/latest/userguide/differential-privacy.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cleanrooms-collaboration.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cleanrooms-privacybudgettemplate.html",
+    "https://aws.amazon.com/clean-rooms/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated using a local differential privacy epsilon accountant & k-anonymity aggregation threshold simulator; zero AWS spend incurred."
+  ]
+}

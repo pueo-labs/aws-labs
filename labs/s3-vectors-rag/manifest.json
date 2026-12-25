@@ -1,0 +1,42 @@
+{
+  "slug": "s3-vectors-rag",
+  "title": "Amazon S3 Vectors: Sub-Penny Clinical Protocol Semantic Retrieval",
+  "version": "0.1.0",
+  "industry": "Healthcare & Clinical Research",
+  "aws_services": [
+    "Amazon S3 Vectors (VectorBucket + Index + VectorBucketPolicy)",
+    "Amazon Bedrock (Titan Embed v2 / Nova Lite)",
+    "AWS Lambda",
+    "Amazon CloudWatch Logs"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Pacific Synthetic Oncology Cooperative / Phase-III Clinical Trial Protocol Desk",
+  "region_default": "us-west-2",
+  "model_default": "amazon.titan-embed-text-v2:0",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.10,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false,
+    "always_on_cluster": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3vectors-vectorbucket.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3vectors-index.html",
+    "https://aws.amazon.com/s3/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated using a local cosine-similarity + metadata-filter engine matching the S3 Vectors QueryVectors API contract; no live AWS spend incurred.",
+    "Synthetic clinical trial snippets contain zero real patient data or medical advice."
+  ]
+}

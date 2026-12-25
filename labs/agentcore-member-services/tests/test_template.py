@@ -172,11 +172,26 @@ class TemplateTests(unittest.TestCase):
         ):
             self.assertIn(f'MemberOpsTools___{tool}', permit_text)
         self.assertIn("approve_and_disburse_loan", permit_auto_text)
-        self.assertIn("<= 5000", permit_auto_text)
+        # Anchored numeric threshold checks (#14, #15) so <= 50000 never passes.
+        self.assertEqual(
+            [int(m) for m in re.findall(r"requested_amount_usd\s*>=\s*(\d+)\b", permit_auto_text)],
+            [1],
+        )
+        self.assertEqual(
+            [int(m) for m in re.findall(r"requested_amount_usd\s*<=\s*(\d+)\b", permit_auto_text)],
+            [5000],
+        )
         self.assertIn("approve_and_disburse_loan", forbid_text)
         self.assertIn("forbid(", forbid_text)
-        self.assertIn("> 5000", forbid_text)
+        self.assertEqual(
+            [int(m) for m in re.findall(r"requested_amount_usd\s*>\s*(\d+)\b", forbid_text)],
+            [5000],
+        )
         self.assertNotIn("approve_and_disburse_loan", permit_text)
+        self.assertEqual(
+            self.doc["Resources"]["DemoUserPool"]["Properties"].get("UserPoolTier"),
+            "LITE",
+        )
 
     def test_memory_disabled(self) -> None:
         harness = self.doc["Resources"]["MemberOpsHarness"]["Properties"]
@@ -283,24 +298,52 @@ class TemplateTests(unittest.TestCase):
         web_res = web_stmts["InvokeLabHarness"]["Resource"]
         self.assertEqual(web_res, [{"GetAtt": "MemberOpsHarness.Arn"}])
 
-    def test_cfn_lint_if_available(self) -> None:
-        cfn_lint = Path.home() / ".local" / "bin" / "cfn-lint"
-        cmd = [str(cfn_lint) if cfn_lint.exists() else "cfn-lint", str(TEMPLATE)]
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        except FileNotFoundError:
+    def test_cfn_lint_strict_with_parameters(self) -> None:
+        """Run venv cfn-lint with --parameters, zero E3001/E3006 exemptions, and W1031 enforced (#18)."""
+        import os
+        import tempfile
+
+        params = [
+            "--regions",
+            "us-west-2",
+            "--parameters",
+            "RunId=Demo01",
+            "SandboxConfirm=yes-sandbox",
+            "CallerPrincipalArn=arn:aws:iam::123456789012:role/SandboxOperator",
+        ]
+        cfn_entry = [sys.executable, "-c", "import sys; from cfnlint.runner import main; sys.exit(main())"]
+        cmd = [*cfn_entry, str(TEMPLATE), *params]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if "No module named 'cfnlint'" in proc.stderr:
+            if os.environ.get("CI"):
+                self.fail("cfn-lint is required in CI")
             self.skipTest("cfn-lint not installed")
             return
-        # AgentCore resource schemas may be incomplete in cfn-lint; ignore E3001 unknown type
-        # noise but fail on other errors when present.
-        combined = proc.stdout + proc.stderr
-        hard_errors = []
-        for line in combined.splitlines():
-            if re.search(r"\b(E\d{4})\b", line) and "E3001" not in line and "E3006" not in line:
-                # E3001: invalid/unknown resource type; E3006: absolute value issues on unknowns
-                hard_errors.append(line)
+
+        combined = proc.stdout + "\n" + proc.stderr
+        hard_errors = [
+            line for line in combined.splitlines() if re.search(r"\b(E\d{4}|W1031)\b", line)
+        ]
         if hard_errors:
-            self.fail("cfn-lint hard errors:\n" + "\n".join(hard_errors))
+            self.fail("cfn-lint errors/W1031:\n" + "\n".join(hard_errors))
+
+        # Known-bad mutant (#18): hyphenated HarnessName must trigger W1031 when parameters are passed.
+        mutant = self.raw.replace('HarnessName: !Sub "AcmsHarness${RunId}"', 'HarnessName: !Sub "Acms-Harness-${RunId}"')
+        self.assertNotEqual(mutant, self.raw)
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False, encoding="utf-8") as tmp:
+            tmp.write(mutant)
+            mutant_path = Path(tmp.name)
+        try:
+            m_proc = subprocess.run(
+                [*cfn_entry, str(mutant_path), *params],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            m_combined = m_proc.stdout + "\n" + m_proc.stderr
+            self.assertRegex(m_combined, r"\bW1031\b", "Mutant with hyphenated HarnessName must trigger W1031")
+        finally:
+            mutant_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+{
+  "name": "aws-labs-research",
+  "version": "1.0.0",
+  "description": "Antigravity plugin bundle for researching latest AWS Data & AI services, verifying CloudFormation schemas, auditing frugal price cards, scaffolding labs, and proving teardown cleanliness with zero AWS spend.",
+  "skills": [
+    "../../skills/aws-whats-new-radar",
+    "../../skills/aws-cfn-schema-architect",
+    "../../skills/aws-frugal-pricing-auditor",
+    "../../skills/aws-lab-scaffolder",
+    "../../skills/aws-teardown-verifier"
+  ]
+}

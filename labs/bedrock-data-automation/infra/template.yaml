@@ -1,0 +1,207 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon Bedrock Data Automation (BDA) multimodal claims extraction prototype
+  (Cascade Synthetic Industrial Insurers). Defines a custom DOCUMENT Blueprint and
+  DataAutomationProject paired with a confidence-gated Lambda router and On-Demand
+  DynamoDB intake ledger. Zero NAT, zero idle compute, 1-day retention.
+
+Metadata:
+  LabSlug: bedrock-data-automation
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  ClaimsIntakeBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireSyntheticClaimsAfterOneDay
+            Status: Enabled
+            ExpirationInDays: 1
+
+  ClaimsReviewTable:
+    Type: AWS::DynamoDB::Table
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableName: !Sub "bda-claims-${RunId}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: claim_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: claim_id
+          KeyType: HASH
+      Tags:
+        - Key: lab
+          Value: bedrock-data-automation
+        - Key: run-id
+          Value: !Ref RunId
+
+  InspectionBlueprint:
+    Type: AWS::Bedrock::Blueprint
+    Condition: IsSandboxConfirmed
+    Properties:
+      BlueprintName: !Sub "InspectionClaim_${RunId}"
+      Type: DOCUMENT
+      Schema:
+        class: IndustrialInspectionClaim
+        description: Structured schema for synthetic turbine and boiler inspection claim forms
+        properties:
+          claim_id:
+            type: string
+            inferenceType: explicit
+            instruction: Extract synthetic claim identifier (format CLM-XXXX).
+          asset_serial:
+            type: string
+            inferenceType: explicit
+            instruction: Extract equipment serial number.
+          estimated_repair_usd:
+            type: number
+            inferenceType: explicit
+            instruction: Extract estimated repair total in USD.
+          hazard_detected:
+            type: boolean
+            inferenceType: inferred
+            instruction: True if report notes pressure valve crack, arc flash, or structural hazard.
+      Tags:
+        - Key: lab
+          Value: bedrock-data-automation
+        - Key: run-id
+          Value: !Ref RunId
+
+  ClaimsBdaProject:
+    Type: AWS::Bedrock::DataAutomationProject
+    Condition: IsSandboxConfirmed
+    Properties:
+      ProjectName: !Sub "ClaimsIntake_${RunId}"
+      ProjectDescription: Frugal Bedrock Data Automation project for synthetic industrial claims
+      CustomOutputConfiguration:
+        Blueprints:
+          - BlueprintArn: !GetAtt InspectionBlueprint.BlueprintArn
+            BlueprintStage: DEVELOPMENT
+      StandardOutputConfiguration:
+        Document:
+          Extraction:
+            Granularity:
+              Types:
+                - DOCUMENT
+                - PAGE
+            BoundingBox:
+              State: ENABLED
+          GenerativeField:
+            State: DISABLED
+          OutputFormat:
+            TextFormat:
+              Types:
+                - MARKDOWN
+            AdditionalFileFormat:
+              State: DISABLED
+      Tags:
+        - Key: lab
+          Value: bedrock-data-automation
+        - Key: run-id
+          Value: !Ref RunId
+
+  RouterRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "bda-router-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: BdaAndClaimsLedger
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                Resource: !GetAtt ClaimsReviewTable.Arn
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${ClaimsIntakeBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeDataAutomationAsync
+                  - bedrock:GetDataAutomationStatus
+                Resource:
+                  - !GetAtt ClaimsBdaProject.ProjectArn
+
+  RouterLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/bda-router-${RunId}"
+      RetentionInDays: 1
+
+  RouterFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: RouterLogGroup
+    Properties:
+      FunctionName: !Sub "bda-router-${RunId}"
+      Runtime: python3.12
+      Handler: claims_router.lambda_handler
+      Role: !GetAtt RouterRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          BDA_PROJECT_ARN: !GetAtt ClaimsBdaProject.ProjectArn
+          CLAIMS_TABLE: !Ref ClaimsReviewTable
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"ok": True, "note": "Deploy overlays src/claims_router.py"}
+
+Outputs:
+  BlueprintArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt InspectionBlueprint.BlueprintArn
+  BdaProjectArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ClaimsBdaProject.ProjectArn
+  ClaimsTableName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref ClaimsReviewTable
+  ClaimsBucketName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref ClaimsIntakeBucket

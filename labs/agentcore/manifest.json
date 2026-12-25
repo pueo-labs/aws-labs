@@ -1,0 +1,48 @@
+{
+  "slug": "agentcore",
+  "title": "AgentCore: Governed Equipment Checkout Desk",
+  "version": "0.2.0",
+  "industry": "Media Production & Broadcast Operations",
+  "aws_services": [
+    "Amazon Bedrock AgentCore Harness",
+    "Amazon Bedrock AgentCore Gateway",
+    "Amazon Bedrock AgentCore PolicyEngine",
+    "Amazon Bedrock AgentCore Policy (Cedar ENFORCE)",
+    "Amazon Bedrock Converse (Nova Lite)",
+    "AWS Lambda"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Northwind Synthetic Broadcast Gear Cage / Field Equipment Checkout Desk",
+  "region_default": "us-west-2",
+  "model_default": "amazon.nova-lite-v1:0",
+  "template": "infra/template.yaml",
+  "preview": "catalog/agentcore/",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 1.0,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "tools": [
+    "lookup_equipment_inventory",
+    "reserve_equipment"
+  ],
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html",
+    "https://aws.amazon.com/bedrock/agentcore/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated only; no live AWS deployment has been executed for this minimal equipment desk stack yet.",
+    "Uses synthetic in-memory/stateless fixture responses inside Lambda so the base stack incurs zero database storage cost."
+  ]
+}

@@ -1,21 +1,42 @@
-# AgentCore: the equipment checkout desk
+# AgentCore: Governed Equipment Checkout Desk
 
-**Planned.** No AWS resources have been deployed or live-tested for this lab.
+**Status: offline validated (`2026-12-24`, zero AWS spend).** CloudFormation IaC, Cedar policy evaluation, offline simulator, unit tests, and the zero-dependency interactive browser preview ([catalog/agentcore/](../../catalog/agentcore/)) are complete and validated locally. No live AWS deployment has been executed yet.
 
-Bedrock supplies model inference. AgentCore supplies what surrounds it: managed Harness runs the agent loop on Runtime, Gateway connects tools, and Policy decides whether a tool call is allowed. The same model, with and without the surroundings, makes this a useful comparison.
+**Industry scenario:** Northwind Synthetic Broadcast Gear Cage (Media Production & Broadcast Operations). 100% fictional synthetic gear and crew fixtures.
+
+Bedrock supplies model inference. AgentCore supplies what surrounds it: managed `Harness` runs the agent loop, `Gateway` connects tools over MCP, and `Policy` evaluates deterministic Cedar rules in `ENFORCE` mode before Lambda executes.
+
+```mermaid
+flowchart LR
+  C["CallerRole (IAM)"] --> H["AgentCore Harness (Nova Lite, Memory Disabled, AllowedTools pinned)"]
+  H -->|SigV4 MCP| G["AgentCore Gateway + Cedar PolicyEngine (ENFORCE)"]
+  G -->|"PERMIT lookup & gear_tier == standard"| L["Lambda Tool Backend (synthetic fixtures)"]
+  G -->|"FORBID gear_tier != standard (-32002)"| X["Blocked before Lambda runs"]
+```
 
 ## The five-minute tour
 
-1. **Same model, different capabilities.** Ask whether a fake field recorder is available. A model-only call has no inventory. A Harness with Gateway calls the lookup tool and reports the fixture's stock.
-2. **The model cannot authorize itself.** Reserve one approved item and attempt a restricted item. A direct signed tool test also exercises the denied case, whether or not the model attempts the call. Check Gateway policy in enforcement mode and independently verify expected backend effects, including no restricted write. Use one real app authorization rule, not keyword-based refusal.
-3. **See the evidence, then remove it.** Inspect the model/tool outcomes and policy decision, stop the session, delete the stack, and verify the run inventory. Provide a minimal labeled receipt; native CloudWatch traces are optional when the account already supports them.
+1. **Same model, different capabilities:** Ask whether `REC-204` (Field Audio Recorder Mk4) is in stock. A model-only call has no inventory. Harness + Gateway calls `lookup_equipment_inventory` and reports 3 units available.
+2. **The model cannot authorize itself:** Reserve standard item `REC-204` (allowed; stock decrements) and attempt restricted item `CAM-900` (Cinema RAW Aerial Drone Rig). Gateway Cedar Policy denies `gear_tier != "standard"` with JSON-RPC `-32002` before Lambda runs.
+3. **See the evidence, then remove it:** Inspect the labeled receipt, delete the stack, and confirm teardown with `clean: true` where any unknown check fails.
 
-The offline catalog will simulate all three beats and clearly label them. The live baseline is one pinned region/model, a managed Harness, one Gateway/Policy and a tiny synthetic tool backend. Use separate caller, Runtime and target permissions. Explicitly allow only the two named tools, pin invocation settings, disable managed Memory and verify it, and leave CloudWatch Transaction Search settings unchanged. Bound input size, iterations, output, invocation count, and session lifetime independently. Record input/output usage; a token limit is not a dollar cap.
+## Price card (estimate, unmeasured on invoice)
 
-**Default estimate target:** under $1 for one bounded sandbox run, before credits. Not measured. Do not present it as free. Do not use memory, browser, web search, external connectors, paid fallback, or continuous evaluation in this stack.
+List prices reviewed **2026-12-24** before any free tier or credits.
 
-**Optional after the base:** short- vs long-term Memory, code-based evaluation, delegated identity and temporal checkout prerequisites, one Rust custom Runtime, and isolated Browser / Code Interpreter exercises. Each gets separate prerequisites, cost, validation and cleanup. The basic IAM Harness path does not propagate human caller identity into downstream tools, and temporal Gateway history needs an explicit policy-session identifier.
+| Scope | Estimate (USD) | Notes |
+| --- | --- | --- |
+| Single bounded run | ~0.021 | AgentCore Runtime (~$0.015) + Gateway (~$0.001) + Policy (~$0.001) + Nova Lite (~$0.002) + Lambda/Logs (~$0.002) |
+| Idle day | ~0.00 | 100% pay-per-use serverless; no DB, no hosted UI, no NAT, no managed Memory |
+| Persistent charges if not destroyed | ~0.00 | 1-day CloudWatch log retention only |
 
-**Reuse:** the policy boundary, actor roles, gateway target and tests should transfer to a real integration. The toy inventory, fixed fixture and disposable lifecycle do not. A production integration must map end-user identity and approvals, review permissions, and decide its own retention and operational limits.
+## Lifecycle commands
 
-Sources reviewed 2026-12-21: [AgentCore overview](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html), [Harness operations](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html), [Harness memory](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-memory.html), [Harness security](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-security.html), [Gateway Policy](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html), [pricing](https://aws.amazon.com/bedrock/agentcore/pricing/).
+```bash
+python labs/agentcore/scripts/plan.py --run-id EqDemo01
+python labs/agentcore/scripts/validate.py --run-id EqDemo01 --offline
+python labs/agentcore/scripts/deploy.py --run-id EqDemo01 --sandbox-confirm yes-sandbox --allowed-account-id <12-digit-id> --caller-principal-arn <iam-arn>
+python labs/agentcore/scripts/destroy.py --run-id EqDemo01 --region us-west-2 --redact
+```
+
+Sources reviewed 2026-12-24: [AgentCore overview](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html), [Harness operations](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html), [Gateway Policy](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html), [pricing](https://aws.amazon.com/bedrock/agentcore/pricing/).

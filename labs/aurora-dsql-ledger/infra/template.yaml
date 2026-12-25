@@ -1,0 +1,106 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon Aurora DSQL serverless distributed SQL clearing ledger prototype
+  (Aurelia Synthetic Clearinghouse). Uses IAM-only authentication (dsql:DbConnectAdmin),
+  zero static DB passwords, DeletionProtectionEnabled=false for clean sandbox teardown,
+  and OCC serialization retry Lambda. Zero NAT, zero idle compute.
+
+Metadata:
+  LabSlug: aurora-dsql-ledger
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  ClearingDsqlCluster:
+    Type: AWS::DSQL::Cluster
+    Condition: IsSandboxConfirmed
+    Properties:
+      DeletionProtectionEnabled: false
+      Tags:
+        - Key: lab
+          Value: aurora-dsql-ledger
+        - Key: run-id
+          Value: !Ref RunId
+
+  ClearingLambdaRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "dsql-clearing-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DsqlIamConnectOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ConnectToRunClusterOnly
+                Effect: Allow
+                Action:
+                  - dsql:DbConnectAdmin
+                  - dsql:DbConnect
+                Resource: !GetAtt ClearingDsqlCluster.ResourceArn
+
+  ClearingLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/dsql-clearing-${RunId}"
+      RetentionInDays: 1
+
+  ClearingFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: ClearingLogGroup
+    Properties:
+      FunctionName: !Sub "dsql-clearing-${RunId}"
+      Runtime: python3.12
+      Handler: ledger_engine.lambda_handler
+      Role: !GetAtt ClearingLambdaRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          DSQL_CLUSTER_ENDPOINT: !GetAtt ClearingDsqlCluster.Endpoint
+          DSQL_CLUSTER_ARN: !GetAtt ClearingDsqlCluster.ResourceArn
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"ok": True, "note": "Deploy overlays src/ledger_engine.py"}
+
+Outputs:
+  DsqlClusterIdentifier:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ClearingDsqlCluster.Identifier
+  DsqlClusterArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ClearingDsqlCluster.ResourceArn
+  DsqlClusterEndpoint:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ClearingDsqlCluster.Endpoint
+  ClearingFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref ClearingFunction

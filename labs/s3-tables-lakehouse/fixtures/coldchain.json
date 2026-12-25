@@ -1,0 +1,16 @@
+{
+  "company": "Meridian Synthetic Cold-Chain Logistics",
+  "athena_price_per_tb_usd": 5.0,
+  "workgroup_cutoff_bytes": 104857600,
+  "partitions": [
+    {"shipment_date": "2026-12-18", "corridor_id": "FRA-JFK", "parquet_bytes": 42000000, "rows": 180000, "excursions": 0},
+    {"shipment_date": "2026-12-19", "corridor_id": "SIN-LAX", "parquet_bytes": 55000000, "rows": 240000, "excursions": 1},
+    {"shipment_date": "2026-12-20", "corridor_id": "NRT-SEA", "parquet_bytes": 14000000, "rows": 62000, "excursions": 3},
+    {"shipment_date": "2026-12-20", "corridor_id": "FRA-JFK", "parquet_bytes": 48000000, "rows": 210000, "excursions": 0}
+  ],
+  "sample_excursions": [
+    {"shipment_date": "2026-12-20", "corridor_id": "NRT-SEA", "container_id": "REEFER-881", "temp_c": 9.4, "excursion_flag": true},
+    {"shipment_date": "2026-12-20", "corridor_id": "NRT-SEA", "container_id": "REEFER-884", "temp_c": 8.7, "excursion_flag": true},
+    {"shipment_date": "2026-12-19", "corridor_id": "SIN-LAX", "container_id": "REEFER-412", "temp_c": 10.1, "excursion_flag": true}
+  ]
+}

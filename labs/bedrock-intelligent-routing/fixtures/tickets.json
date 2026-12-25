@@ -1,0 +1,13 @@
+{
+  "models": {
+    "amazon.nova-lite-v1:0": {"input_per_1m_usd": 0.06, "output_per_1m_usd": 0.24, "tier": "fast"},
+    "amazon.nova-pro-v1:0": {"input_per_1m_usd": 0.80, "output_per_1m_usd": 3.20, "tier": "reasoning"}
+  },
+  "tickets": [
+    {"id": "TKT-01", "complexity_score": 0.18, "input_tokens": 220, "output_tokens": 90, "expected_model": "amazon.nova-lite-v1:0"},
+    {"id": "TKT-02", "complexity_score": 0.25, "input_tokens": 310, "output_tokens": 110, "expected_model": "amazon.nova-lite-v1:0"},
+    {"id": "TKT-03", "complexity_score": 0.42, "input_tokens": 400, "output_tokens": 140, "expected_model": "amazon.nova-lite-v1:0"},
+    {"id": "TKT-04", "complexity_score": 0.86, "input_tokens": 1400, "output_tokens": 450, "expected_model": "amazon.nova-pro-v1:0"},
+    {"id": "TKT-05", "complexity_score": 0.91, "input_tokens": 1800, "output_tokens": 520, "expected_model": "amazon.nova-pro-v1:0"}
+  ]
+}

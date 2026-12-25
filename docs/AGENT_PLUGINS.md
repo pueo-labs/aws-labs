@@ -1,0 +1,42 @@
+# Agent Skills, Plugins & AWS MCP Integration
+
+`pueo-labs/aws-labs` ships native agent customizations so AI coding assistants (Antigravity, Claude Code, Codex, Cursor, Copilot) can research new AWS Data & AI services, validate CloudFormation schemas locally, audit frugal price cards, scaffold new labs, and verify teardown safety with **$0.00 AWS spend**.
+
+## 1. Modular Agent Skills (`.agents/skills/`)
+
+Built to the open [Agent Skills (`SKILL.md`)](https://agentskills.io) standard with progressive disclosure:
+
+| Skill | Trigger Focus | Deterministic Backing Tool |
+| --- | --- | --- |
+| `aws-whats-new-radar` | Track latest AWS Data & AI announcements and triage lab candidates | `python tools/aws_research.py whats-new` |
+| `aws-cfn-schema-architect` | Inspect exact `cfn-lint` schemas and author least-privilege frugal IaC | `python tools/aws_research.py cfn-schema` |
+| `aws-frugal-pricing-auditor` | Audit dated price cards, single-source consistency, zero free-tier claims | `python tools/aws_research.py pricing-audit` / `pricing-fetch` |
+| `aws-lab-scaffolder` | Build a new industry lab obeying the full lifecycle contract | `shared/aws_labs_core/` + `lab-audit --strict` |
+| `aws-teardown-verifier` | Design and test interrupted deploys, fallback destroy, and `unknown != clean` | `classify_teardown` + stubbed `aws` unit suites |
+
+## 2. Cross-Harness Plugin Packaging
+
+- **Antigravity:** Auto-discovers `.agents/skills/` and `.agents/plugins/aws-labs-research/plugin.json` plus root `AGENTS.md`.
+- **Claude Code:** Packaged via `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` so the repository can be added as a plugin marketplace directly.
+- **Official AWS MCP Servers (`.mcp.json`):** Pre-configured template referencing:
+  - `aws-knowledge-mcp-server` (`https://knowledge-mcp.global.api.aws`, zero AWS account required)
+  - `aws-pricing-mcp-server` (`uvx awslabs.aws-pricing-mcp-server@latest`)
+  - `aws-iac-mcp-server` (`uvx awslabs.aws-iac-mcp-server@latest`)
+
+## 3. Zero-Credential Research CLI Examples
+
+```bash
+# Scan live AWS What's New RSS for Data & AI launches (no AWS credentials)
+python tools/aws_research.py whats-new --topic data-ai --limit 15
+
+# Query exact CloudFormation resource properties from cfn-lint 1.64.0
+python tools/aws_research.py cfn-schema --search AWS::S3Tables
+python tools/aws_research.py cfn-schema AWS::Lambda::Function
+
+# Check public AWS Bulk Price List offer URLs (no AWS credentials)
+python tools/aws_research.py pricing-fetch --service Bedrock
+
+# Audit all 12 labs for manifest, cfn-lint, pricing, and security hygiene
+python tools/aws_research.py lab-audit --strict
+python tools/aws_research.py pricing-audit
+```

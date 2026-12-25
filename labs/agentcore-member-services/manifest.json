@@ -1,7 +1,17 @@
 {
   "slug": "agentcore-member-services",
   "title": "AgentCore: Credit Union Member Operations Sandbox",
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "industry": "Financial Services / Credit Union",
+  "aws_services": [
+    "Amazon Bedrock AgentCore Harness",
+    "Amazon Bedrock AgentCore Gateway",
+    "Amazon Bedrock AgentCore Policy (Cedar ENFORCE)",
+    "Amazon Bedrock Converse (Nova Lite)",
+    "Amazon DynamoDB (On-Demand)",
+    "Amazon Cognito (LITE tier)",
+    "Amazon API Gateway HTTP API"
+  ],
   "status": "live-verified",
   "evidence_tier": "live_verified",
   "live_verified": true,
@@ -15,13 +25,13 @@
   "template": "infra/template.yaml",
   "webapp": "webapp/",
   "preview": "catalog/agentcore-member-services/",
-  "price_snapshot_date": "2026-12-21",
+  "price_snapshot_date": "2026-12-24",
   "estimate_target_usd": 1.0,
   "estimate_measured": false,
   "frugal_defaults": {
     "nat_gateway": false,
     "hosted_ui": true,
-    "hosted_ui_auth": "cognito_jwt_admin_create_only",
+    "hosted_ui_auth": "cognito_jwt_admin_create_only_lite_tier",
     "durable_database": "dynamodb_on_demand_pay_per_request",
     "managed_memory": false,
     "continuous_evaluations": false,
@@ -53,12 +63,12 @@
     "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-resourcepolicy.html",
     "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-getting-started.html",
     "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html",
-    "https://aws.amazon.com/bedrock/agentcore/pricing/"
+    "https://aws.amazon.com/bedrock/agentcore/pricing/",
+    "https://aws.amazon.com/cognito/pricing/"
   ],
   "known_limitations": [
     "Billed AWS invoice totals are not reconciled in this release (estimate_measured remains false).",
-    "Full-stack teardown (Web BFF, Cognito, HTTP API, DynamoDB, Lambdas, 5 IAM roles, AgentCore Harness/Gateway/PolicyEngine, and Harness runtime CloudWatch log group) was independently verified clean (clean: true, 17/17 absent, 0 remaining) on LiveDemo01.",
-    "Harness Memory, Identity OBO, Dogwood temporal policies, and Evaluations are documented as opt-in production/follow-on options only.",
-    "cfn-lint may not yet ship full AgentCore resource schemas; local structural validation complements lint."
+    "Baseline stack was live-verified 2026-12-21 on LiveDemo01; template v0.4.0 adds AllowedTools pinning, >= 1 Cedar lower bound, IAM scoping, and Cognito LITE tier and awaits a fresh live re-verification run when operator spend is authorized.",
+    "Harness Memory, Identity OBO, Dogwood temporal policies, and Evaluations are documented as opt-in production/follow-on options only."
   ]
 }

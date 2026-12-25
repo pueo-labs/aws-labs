@@ -1,0 +1,17 @@
+{
+  "name": "pueo-aws-labs",
+  "owner": {
+    "name": "pueo-labs"
+  },
+  "metadata": {
+    "description": "Curated agent skills and zero-AWS-spend research tools for modern AWS Data & AI IaC prototypes.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "aws-labs-research",
+      "source": "./.claude-plugin",
+      "description": "Research latest AWS Data & AI launches, verify exact CloudFormation schemas offline, audit frugal price cards, scaffold new industry labs, and prove teardown safety."
+    }
+  ]
+}

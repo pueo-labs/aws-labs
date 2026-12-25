@@ -1,0 +1,40 @@
+{
+  "slug": "agentcore-code-interpreter",
+  "title": "AgentCore Code Interpreter & Evaluator: Sandboxed Retail Forecast Analytics",
+  "version": "0.1.0",
+  "industry": "Retail Merchandising & Demand Forecasting",
+  "aws_services": [
+    "Amazon Bedrock AgentCore Code Interpreter (AWS::BedrockAgentCore::CodeInterpreterCustom)",
+    "Amazon Bedrock AgentCore Evaluator (AWS::BedrockAgentCore::Evaluator CodeBased)",
+    "AWS Lambda",
+    "Amazon CloudWatch Logs"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Cinder & Pine Synthetic Retail / Seasonal Inventory Markdown & Safety-Stock Sandbox",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.10,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/code-interpreter-tool.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-codeinterpretercustom.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-evaluator.html",
+    "https://aws.amazon.com/bedrock/agentcore/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated using a deterministic forecast calculation + code-based Evaluator rubric scorer (including network-egress / hallucinated-math negative controls); zero AWS spend incurred.",
+    "Continuous online evaluations stay disabled by default; Evaluator runs on-demand only."
+  ]
+}

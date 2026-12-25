@@ -1,0 +1,19 @@
+{
+  "sponsor": "Helios Synthetic Biopharma",
+  "cases": [
+    {
+      "case_id": "AE-2026-0041",
+      "compound": "SYN-402",
+      "severity": "moderate",
+      "human_decision": "APPROVED",
+      "expected_status": "FILED_WITH_REGULATOR"
+    },
+    {
+      "case_id": "AE-2026-0042",
+      "compound": "SYN-402",
+      "severity": "critical",
+      "human_decision": "REJECTED_NEEDS_MEDICAL_DIRECTOR",
+      "expected_status": "HALTED_BY_HUMAN_REVIEW"
+    }
+  ]
+}

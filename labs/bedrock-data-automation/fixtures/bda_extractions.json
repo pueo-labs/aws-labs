@@ -1,0 +1,32 @@
+[
+  {
+    "claim_id": "CLM-4101",
+    "fields": {
+      "claim_id": {"value": "CLM-4101", "confidence": 0.99},
+      "asset_serial": {"value": "TRB-9921-A", "confidence": 0.97},
+      "estimated_repair_usd": {"value": 3400, "confidence": 0.95},
+      "hazard_detected": {"value": false, "confidence": 0.94}
+    },
+    "expected_route": "AUTO_APPROVE_QUEUE"
+  },
+  {
+    "claim_id": "CLM-4102",
+    "fields": {
+      "claim_id": {"value": "CLM-4102", "confidence": 0.98},
+      "asset_serial": {"value": "BLR-5044-X", "confidence": 0.61},
+      "estimated_repair_usd": {"value": 2100, "confidence": 0.66},
+      "hazard_detected": {"value": false, "confidence": 0.91}
+    },
+    "expected_route": "HUMAN_REVIEW_LOW_CONFIDENCE"
+  },
+  {
+    "claim_id": "CLM-4103",
+    "fields": {
+      "claim_id": {"value": "CLM-4103", "confidence": 0.99},
+      "asset_serial": {"value": "BLR-7710-Z", "confidence": 0.96},
+      "estimated_repair_usd": {"value": 4200, "confidence": 0.93},
+      "hazard_detected": {"value": true, "confidence": 0.97}
+    },
+    "expected_route": "SAFETY_ESCALATION"
+  }
+]

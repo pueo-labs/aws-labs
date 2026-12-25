@@ -1,0 +1,39 @@
+{
+  "slug": "bedrock-automated-reasoning",
+  "title": "Bedrock Automated Reasoning Checks: Neuro-Symbolic Insurance Underwriting Verification",
+  "version": "0.1.0",
+  "industry": "Insurance & Actuarial Underwriting",
+  "aws_services": [
+    "Amazon Bedrock Automated Reasoning Policy (AWS::Bedrock::AutomatedReasoningPolicy)",
+    "Amazon Bedrock Automated Reasoning Policy Version",
+    "Amazon Bedrock Guardrail + GuardrailVersion (AutomatedReasoningPolicyConfig)",
+    "AWS Lambda"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Beacon Synthetic Mutual Insurance / Homeowners Windstorm & Flood Underwriting Verification",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.10,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-automated-reasoning-checks.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrock-automatedreasoningpolicy.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrock-guardrail.html",
+    "https://aws.amazon.com/bedrock/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated via a local symbolic rule verifier mirroring Bedrock Automated Reasoning VALID / INVALID / SATISFIABLE / IMPOSSIBLE findings; zero AWS spend incurred."
+  ]
+}

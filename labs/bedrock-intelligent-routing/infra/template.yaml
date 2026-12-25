@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon Bedrock Intelligent Prompt Router + Application Inference Profile +
+  Prompt Management prototype (Kestrel Synthetic Support Cloud). Routes simple triage
+  prompts to fast low-cost Nova Lite while escalating complex root-cause prompts to
+  Nova Pro, with tagged per-tenant ApplicationInferenceProfile cost attribution.
+
+Metadata:
+  LabSlug: bedrock-intelligent-routing
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  ResponseQualityDifference:
+    Type: Number
+    Default: 10
+    MinValue: 0
+    MaxValue: 100
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  TriagePrompt:
+    Type: AWS::Bedrock::Prompt
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "kestrel-triage-${RunId}"
+      Description: Versioned synthetic SaaS ticket triage prompt
+      DefaultVariant: concise_v1
+      Variants:
+        - Name: concise_v1
+          TemplateType: TEXT
+          ModelId: amazon.nova-lite-v1:0
+          InferenceConfiguration:
+            Text:
+              MaxTokens: 512
+              Temperature: 0
+          TemplateConfiguration:
+            Text:
+              InputVariables:
+                - Name: ticket_text
+              Text: >
+                Classify this synthetic support ticket into billing, outage, or howto,
+                and summarize the next safe action in two sentences: {{ticket_text}}
+      Tags:
+        lab: bedrock-intelligent-routing
+        run-id: !Ref RunId
+
+  TriagePromptVersion:
+    Type: AWS::Bedrock::PromptVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      PromptArn: !GetAtt TriagePrompt.Arn
+      Description: !Sub "Immutable prompt version for ${RunId}"
+
+  SupportPromptRouter:
+    Type: AWS::Bedrock::IntelligentPromptRouter
+    Condition: IsSandboxConfirmed
+    Properties:
+      PromptRouterName: !Sub "kestrel-router-${RunId}"
+      Description: Dynamic cost-quality router between Nova Lite and Nova Pro
+      FallbackModel:
+        ModelArn: !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-pro-v1:0"
+      Models:
+        - ModelArn: !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0"
+        - ModelArn: !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-pro-v1:0"
+      RoutingCriteria:
+        ResponseQualityDifference: !Ref ResponseQualityDifference
+      Tags:
+        - Key: lab
+          Value: bedrock-intelligent-routing
+        - Key: run-id
+          Value: !Ref RunId
+
+  TenantCostAttributionProfile:
+    Type: AWS::Bedrock::ApplicationInferenceProfile
+    Condition: IsSandboxConfirmed
+    Properties:
+      InferenceProfileName: !Sub "kestrel-tenant-alpha-${RunId}"
+      Description: Cost-allocation inference profile tagged for synthetic tenant alpha
+      ModelSource:
+        CopyFrom: !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0"
+      Tags:
+        - Key: lab
+          Value: bedrock-intelligent-routing
+        - Key: tenant
+          Value: synthetic-tenant-alpha
+        - Key: run-id
+          Value: !Ref RunId
+
+Outputs:
+  PromptArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt TriagePrompt.Arn
+  PromptRouterArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt SupportPromptRouter.PromptRouterArn
+  ApplicationInferenceProfileArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt TenantCostAttributionProfile.InferenceProfileArn

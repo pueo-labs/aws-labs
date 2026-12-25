@@ -1,20 +1,33 @@
 # Roadmap
 
-## 0. Plan the lab contract
-Establish the repo and the [lifecycle contract](docs/LIFECYCLE.md). No cloud resources at this stage.
+## 0. Lab Contract & Shared Hardening (Completed)
+- Established the [lifecycle and frugality contract](docs/LIFECYCLE.md).
+- Built `shared/aws_labs_core/` providing early-inventory deploys, missing-inventory fallback teardown, 3-valued `classify_teardown` (where `unknown` is never `clean`), strict `--offline` vs live separation, single-source pricing derived from `frugal_defaults`, and digest-bound claim freshness (`render_claims.py`).
+- Added zero-credential GitHub Actions CI (`.github/workflows/ci.yml`), daily Dependabot (`.github/dependabot.yml`), and repo-local Agent Skills + Plugin packaging (`.agents/skills/`, `.claude-plugin/`, `.mcp.json`, `tools/aws_research.py`).
 
-## 1. AgentCore
-- **Member Operations Sandbox** (`labs/agentcore-member-services/`): **live verified (`2026-12-21`, `us-west-2`, `amazon.nova-lite-v1:0`, `12/12` checks + `clean: true` teardown)**. Deploys an all-native AWS architecture via CloudFormation: API Gateway HTTP API (throttled), Cognito User Pool + JWT authorizer (`AllowAdminCreateUserOnly: true`), serverless Web BFF Lambda (`web_handler.py` + live HTML UI with 3-step tour and inline SVG architecture/policy flow diagrams), Bedrock Converse model-only comparison, AgentCore `Harness`, `Gateway`, `PolicyEngine` + conditional `$5,000` Cedar `ENFORCE` (`<= $5,000` auto-disbursement vs `> $5,000` JSON-RPC `-32002` deny), Amazon DynamoDB On-Demand (`PAY_PER_REQUEST`) ledger persistence, synthetic Lambda MCP tools, and 1-day CloudWatch LogGroups. Includes cross-platform Python and shell lifecycle scripts, synthetic credit-union fixtures, redacted live AWS UI screenshots, and independently verified full-stack clean teardown (`17/17` absent, `0` remaining).
-- **Equipment checkout desk** (`labs/agentcore/`): planned companion narrative. Build one offline preview and one minimal CloudFormation stack. Verify a successful MCP tool call, an enforced denial with no backend effect, and complete teardown.
-- Opt-in follow-on variants after base validation: Dogwood temporal policies (`when temporal`), delegated Cognito/OBO custom-claim identity, Guardrail output redaction, on-demand Lambda Evaluator, or a custom Rust Runtime sharing the same fixture and checks. Keep memory, search, extra tools, and continuous evaluation opt-in.
+## 1. Agentic AI Labs (4 Labs)
+- **Member Operations Sandbox** (`labs/agentcore-member-services/`): Live-verified baseline (`2026-12-21`, `us-west-2`, `amazon.nova-lite-v1:0`). Hardened in `v0.4.0` with `AllowedTools` pinning, `>= 1` Cedar lower bound + `cedarpy` boundary proofs (`prove_policy.py`), Cognito `LITE` tier, single-source price card, strict venv `cfn-lint --parameters`, read-only `verify_clean.py`, and unconditional-destroy `run.py`. Ready for optional re-verification when operator spend is authorized.
+- **Equipment Checkout Desk** (`labs/agentcore/`): Offline-validated minimal AgentCore IaC + Cedar policy + interactive browser preview (`catalog/agentcore/`). Ready for live sandbox qualification (#1).
+- **Code Interpreter & Evaluator** (`labs/agentcore-code-interpreter/`): Offline-validated `SANDBOX` zero-egress Python analytics + on-demand `CodeBased` Lambda Evaluator rubric.
+- **Lambda Durable Functions Regulatory Agent** (`labs/lambda-durable-agent/`): Offline-validated native `DurableConfig` checkpoint-and-replay human-in-the-loop workflow.
 
-## 2. Grow the catalog selectively
-- **Bedrock inference:** one pinned model, a few fixed prompts, latency and token receipts. The simple baseline for an agent lab.
-- **Data query economics:** S3 plus Athena over a tiny synthetic partitioned dataset. Compare bytes scanned with and without partition pruning and show the workgroup cutoff and teardown of results.
-- **Document retrieval:** test keyword vs managed retrieval on a small synthetic golden set. Publish only if the chosen backing store and ingest pipeline fit the frugality bar; costly always-on configurations are docs-only.
-- **Event-driven data handling:** a few synthetic records through a serverless event pipeline if it teaches a useful pattern not covered elsewhere.
+## 2. Bedrock Safety, Extraction, Orchestration & FinOps Labs (4 Labs)
+- **Automated Reasoning Checks** (`labs/bedrock-automated-reasoning/`): Offline-validated formal SMT underwriting rules attached to `AWS::Bedrock::Guardrail`.
+- **Bedrock Data Automation** (`labs/bedrock-data-automation/`): Offline-validated custom `DOCUMENT` Blueprint + `DataAutomationProject` + confidence-gated claims routing.
+- **Intelligent Prompt Routing & Inference Profiles** (`labs/bedrock-intelligent-routing/`): Offline-validated Nova Lite/Pro cost routing + per-tenant `ApplicationInferenceProfile` cost attribution.
+- **Bedrock Flows & Guardrails** (`labs/bedrock-flows-orchestration/`): Offline-validated declarative Flow DAG + topic-denial Guardrail for renewable grid dispatch.
 
-These are candidates, not promises or deployable examples. Review AWS releases for useful capability changes, not to mirror every announcement.
+## 3. AI-Native Storage & Distributed Data Labs (4 Labs)
+- **Amazon S3 Vectors RAG** (`labs/s3-vectors-rag/`): Offline-validated native `VectorBucket` + cosine `Index` + metadata filtering for clinical protocols.
+- **Amazon S3 Tables Iceberg Lakehouse** (`labs/s3-tables-lakehouse/`): Offline-validated managed Iceberg `TableBucket`/`Namespace`/`Table` + Athena `BytesScannedCutoffPerQuery`.
+- **Amazon Aurora DSQL Clearing Ledger** (`labs/aurora-dsql-ledger/`): Offline-validated serverless `AWS::DSQL::Cluster` with IAM-only auth and OCC `40001` retry proofs.
+- **AWS Clean Rooms Differential Privacy** (`labs/clean-rooms-privacy-analytics/`): Offline-validated `Collaboration`, `ConfiguredTable`, and `DIFFERENTIAL_PRIVACY` `PrivacyBudgetTemplate`.
 
-## Versioning and evidence
-Give each lab a manifest version, template digest, source links, exact supported region/model/tool versions, evidence tier, price snapshot/date and known limitations. Tag versioned artifacts and pin any launch link to the exact release, never main. Published labels: **planned**, **offline validated**, **live verified** (with date/scope), and **stale**. Keep **watching** separate from verified labs. Use no AWS credentials in public CI. Refresh a lab when service changes invalidate its claims; don't silently promote a preview. Extract reusable modules with documented inputs/outputs, permission assumptions, fixture-free examples and what changes before production.
+## 4. Watching (Docs-Only Until Frugality & CFN Coverage Hold)
+- **Amazon Nova 2 Sonic & Nova Forge:** Track pay-per-use streaming audio pricing and custom checkpoint CloudFormation support.
+- **SageMaker Unified Studio / Lakehouse One-Click Blueprints:** Evaluate minimal serverless onboarding stacks without idle studio compute.
+- **AgentCore Dogwood Temporal Policies & Identity OBO:** Follow-on opt-in variants on top of `agentcore-member-services` and `agentcore`.
+- **AWS AI Factories / Provisioned Throughput:** Permanently docs-only (always-on enterprise minimums violate the frugal sandbox bar).
+
+## Versioning and Evidence Policy
+Every lab carries a manifest version, template SHA-256 digest, source links, pinned regions/models, dated list-price estimates (never assuming free tier), and honest evidence labels: **planned**, **offline validated**, **live verified** (digest-bound with date/scope), and **stale**. No AWS credentials are ever stored in public CI.

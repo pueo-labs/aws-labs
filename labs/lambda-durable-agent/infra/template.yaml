@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal AWS Lambda Durable Functions prototype for human-in-the-loop regulatory
+  AI signoff (Helios Synthetic Biopharma). Uses native Lambda DurableConfig
+  checkpoint-and-replay so multi-hour human review waits incur $0 idle compute and
+  never re-run expensive LLM drafting steps on replay.
+
+Metadata:
+  LabSlug: lambda-durable-agent
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  ModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  RegulatoryDossierTable:
+    Type: AWS::DynamoDB::Table
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableName: !Sub "durable-dossier-${RunId}"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: case_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: case_id
+          KeyType: HASH
+      Tags:
+        - Key: lab
+          Value: lambda-durable-agent
+        - Key: run-id
+          Value: !Ref RunId
+
+  DurableAgentRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "durable-agent-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DurableAgentLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                Resource: !GetAtt RegulatoryDossierTable.Arn
+
+  DurableAgentLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/durable-agent-${RunId}"
+      RetentionInDays: 1
+
+  DurableRegulatoryAgent:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: DurableAgentLogGroup
+    Properties:
+      FunctionName: !Sub "durable-agent-${RunId}"
+      Description: Checkpoint-and-replay Durable Function for regulatory signoff agent
+      Runtime: python3.12
+      Handler: durable_workflow.lambda_handler
+      Role: !GetAtt DurableAgentRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      DurableConfig:
+        ExecutionTimeout: 3600
+        RetentionPeriodInDays: 1
+      Environment:
+        Variables:
+          DOSSIER_TABLE: !Ref RegulatoryDossierTable
+          MODEL_ID: !Ref ModelId
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"ok": True, "note": "Deploy overlays src/durable_workflow.py"}
+      Tags:
+        - Key: lab
+          Value: lambda-durable-agent
+        - Key: run-id
+          Value: !Ref RunId
+
+Outputs:
+  DurableFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref DurableRegulatoryAgent
+  DurableFunctionArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DurableRegulatoryAgent.Arn
+  DossierTableName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref RegulatoryDossierTable

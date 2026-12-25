@@ -1,0 +1,24 @@
+{
+  "name": "aws-labs-research",
+  "version": "1.0.0",
+  "description": "Zero-spend AWS Data & AI research, CloudFormation schema verification, frugal pricing auditing, lab scaffolding, and teardown verification plugin for pueo-labs/aws-labs.",
+  "author": {
+    "name": "pueo-labs"
+  },
+  "repository": "https://github.com/pueo-labs/aws-labs",
+  "license": "MIT",
+  "keywords": [
+    "aws",
+    "cloudformation",
+    "bedrock",
+    "agentcore",
+    "s3-vectors",
+    "s3-tables",
+    "aurora-dsql",
+    "iac",
+    "finops",
+    "agent-skills"
+  ],
+  "skills": "../.agents/skills/",
+  "mcpServers": "../.mcp.json"
+}

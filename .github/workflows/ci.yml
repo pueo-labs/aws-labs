@@ -1,0 +1,56 @@
+name: Offline CI (Zero AWS Credentials)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  offline-validation:
+    name: Offline IaC, Policy, Pricing & Unit Suite
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements-dev.txt
+            labs/agentcore-member-services/requirements-dev.txt
+
+      - name: Install offline validation dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Verify zero AWS credentials in CI
+        run: |
+          test -z "${AWS_ACCESS_KEY_ID:-}"
+          test -z "${AWS_SECRET_ACCESS_KEY:-}"
+          test -z "${AWS_SESSION_TOKEN:-}"
+
+      - name: Run full pytest suite across all 12 labs and repo integrity tests
+        run: pytest -v
+
+      - name: Run Cedar policy equivalence & boundary proof
+        run: python labs/agentcore-member-services/scripts/prove_policy.py
+
+      - name: Run strict lab audit (manifest, cfn-lint, frugal defaults, hygiene)
+        run: python tools/aws_research.py lab-audit --strict
+
+      - name: Run pricing card audit across all labs
+        run: python tools/aws_research.py pricing-audit
+
+      - name: Check Python code hygiene with ruff
+        run: ruff check shared tools tests labs/*/src labs/*/scripts labs/*/tests

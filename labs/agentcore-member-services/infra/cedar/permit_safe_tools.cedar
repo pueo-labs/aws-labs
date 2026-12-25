@@ -19,5 +19,6 @@ permit(
   action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
   resource == AgentCore::Gateway::"<gateway-arn>"
 ) when {
+  context.input.requested_amount_usd >= 1 &&
   context.input.requested_amount_usd <= 5000
 };

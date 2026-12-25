@@ -8,9 +8,9 @@ Description: >
 
 Metadata:
   LabSlug: agentcore-member-services
-  LabVersion: "0.1.0"
-  PriceSnapshotDate: "2026-12-21"
-  LiveStatus: ready-for-sandbox-test
+  LabVersion: "0.4.0"
+  PriceSnapshotDate: "2026-12-24"
+  LiveStatus: live-verified-baseline-hardened
 
 Parameters:
   RunId:
@@ -420,6 +420,7 @@ Resources:
                 action == AgentCore::Action::"MemberOpsTools___approve_and_disburse_loan",
                 resource == AgentCore::Gateway::"${GatewayArn}"
               ) when {
+                context.input.requested_amount_usd >= 1 &&
                 context.input.requested_amount_usd <= 5000
               };
             - GatewayArn: !GetAtt MemberOpsGateway.GatewayArn
@@ -629,6 +630,7 @@ Resources:
     Condition: IsSandboxConfirmed
     Properties:
       UserPoolName: !Sub "acms-users-${RunId}"
+      UserPoolTier: LITE
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
       Policies:

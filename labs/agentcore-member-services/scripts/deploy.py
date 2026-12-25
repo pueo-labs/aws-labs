@@ -223,8 +223,8 @@ def deploy_stack(
 
         if exists.returncode == 0:
             stack_info = json.loads(exists.stdout)["Stacks"][0]
-            if stack_info.get("StackStatus") == "ROLLBACK_COMPLETE":
-                print(f"Deleting prior ROLLBACK_COMPLETE stack {sname}...", file=sys.stderr)
+            if stack_info.get("StackStatus") in ("ROLLBACK_COMPLETE", "ROLLBACK_FAILED"):
+                print(f"Deleting prior {stack_info.get('StackStatus')} stack {sname}...", file=sys.stderr)
                 _run_aws(["cloudformation", "delete-stack", "--stack-name", sname, "--region", region])
                 _run_aws(["cloudformation", "wait", "stack-delete-complete", "--stack-name", sname, "--region", region])
                 exists = _run_aws(
@@ -232,12 +232,31 @@ def deploy_stack(
                     check=False,
                 )
 
+        stack_id = ""
         if exists.returncode == 0:
+            stack_id = json.loads(exists.stdout)["Stacks"][0].get("StackId", "")
             upd = _run_aws(["cloudformation", "update-stack", *common_cfn], check=False)
             combined = upd.stdout + upd.stderr
             if upd.returncode != 0 and "No updates are to be performed" not in combined:
                 _print_failure_events(sname, region)
                 raise RuntimeError(f"update-stack failed:\n{combined}")
+            write_inventory(
+                run_id,
+                {
+                    "lab": "agentcore-member-services",
+                    "run_id": run_id,
+                    "stack_name": sname,
+                    "stack_id": stack_id,
+                    "region": region,
+                    "account_id_hash_hint": account_id[-4:],
+                    "model_id": model_id,
+                    "policy_mode": policy_mode,
+                    "template_digest_sha256": template_digest(),
+                    "status": "UPDATING",
+                    "outputs": {},
+                    "stack_resources": [],
+                },
+            )
             if upd.returncode == 0:
                 wait = _run_aws(
                     ["cloudformation", "wait", "stack-update-complete", "--stack-name", sname, "--region", region],
@@ -247,7 +266,27 @@ def deploy_stack(
                     _print_failure_events(sname, region)
                     raise RuntimeError(wait.stderr or wait.stdout)
         else:
-            _run_aws(["cloudformation", "create-stack", *common_cfn])
+            create_proc = _run_aws(["cloudformation", "create-stack", *common_cfn])
+            if create_proc.stdout.strip().startswith("{"):
+                stack_id = json.loads(create_proc.stdout).get("StackId", "")
+            # Write minimal inventory IMMEDIATELY after create-stack returns so destroy works on failed/interrupted runs (#13).
+            write_inventory(
+                run_id,
+                {
+                    "lab": "agentcore-member-services",
+                    "run_id": run_id,
+                    "stack_name": sname,
+                    "stack_id": stack_id,
+                    "region": region,
+                    "account_id_hash_hint": account_id[-4:],
+                    "model_id": model_id,
+                    "policy_mode": policy_mode,
+                    "template_digest_sha256": template_digest(),
+                    "status": "CREATING",
+                    "outputs": {},
+                    "stack_resources": [],
+                },
+            )
             wait = _run_aws(
                 ["cloudformation", "wait", "stack-create-complete", "--stack-name", sname, "--region", region],
                 check=False,
@@ -261,6 +300,7 @@ def deploy_stack(
                 ["cloudformation", "describe-stacks", "--stack-name", sname, "--region", region, "--output", "json"]
             ).stdout
         )["Stacks"][0]
+        stack_id = stack_desc.get("StackId", stack_id)
         outputs_map = {o["OutputKey"]: o["OutputValue"] for o in stack_desc.get("Outputs", [])}
 
         for fn_key, zpath in (("LambdaName", zip_path), ("WebLambdaName", web_zip_path)):
@@ -306,7 +346,9 @@ def deploy_stack(
         "lab": "agentcore-member-services",
         "run_id": run_id,
         "stack_name": sname,
+        "stack_id": stack_id,
         "region": region,
+        "status": stack_desc.get("StackStatus", "CREATE_COMPLETE"),
         "account_id_hash_hint": account_id[-4:],
         "model_id": model_id,
         "policy_mode": policy_mode,

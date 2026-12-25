@@ -1,0 +1,11 @@
+{
+  "collaboration": "Bayside Synthetic Health & Retail Media",
+  "epsilon_total": 5.0,
+  "min_aggregation_threshold": 25,
+  "cohorts": [
+    {"cohort_name": "flu_vaccine_reminder_west", "distinct_hashed_households": 140, "epsilon_cost": 1.5},
+    {"cohort_name": "pediatric_dental_rural", "distinct_hashed_households": 9, "epsilon_cost": 1.0},
+    {"cohort_name": "cardio_wellness_metro", "distinct_hashed_households": 88, "epsilon_cost": 2.0},
+    {"cohort_name": "budget_overflow_probe", "distinct_hashed_households": 60, "epsilon_cost": 3.0}
+  ]
+}

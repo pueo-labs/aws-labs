@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AWS Labs catalog (offline preview)</title>
+  <title>AWS Labs Catalog (Offline Zero-Spend Preview)</title>
   <style>
     :root {
-      --ink: #1a2332;
-      --muted: #5a6577;
+      --ink: #17212b;
+      --muted: #52606d;
       --paper: #f3f6f4;
+      --surface: #ffffff;
       --accent: #0f6b5c;
-      --line: #c5d0c9;
+      --line: #c9d4ce;
+      --tag-bg: #e6f2ef;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
       color: var(--ink);
       background:
         radial-gradient(1200px 600px at 10% -10%, #d7ebe4 0%, transparent 55%),
@@ -23,50 +25,239 @@
         var(--paper);
       min-height: 100vh;
     }
-    main { max-width: 720px; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
-    h1 { font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600; font-size: clamp(1.8rem, 4vw, 2.4rem); margin: 0 0 0.5rem; }
+    main { max-width: 1040px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    h1 { font-family: Georgia, serif; font-weight: 600; font-size: clamp(1.8rem, 4vw, 2.5rem); margin: 0 0 0.5rem; }
     p { color: var(--muted); line-height: 1.55; }
     .banner {
       display: inline-block;
-      font-size: 0.75rem;
+      font-size: 0.76rem;
       letter-spacing: 0.04em;
       text-transform: uppercase;
       color: #7a4b00;
       background: #ffe8b8;
       border: 1px solid #f0c56c;
-      padding: 0.25rem 0.55rem;
+      padding: 0.25rem 0.6rem;
       margin-bottom: 1rem;
+      border-radius: 4px;
     }
-    a.lab {
-      display: block;
-      margin-top: 1.25rem;
+    .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.25rem 0; }
+    .filters button {
+      font: inherit;
+      font-size: 0.85rem;
+      padding: 0.35rem 0.75rem;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .filters button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+    .lab {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       padding: 1rem 1.1rem;
       border: 1px solid var(--line);
-      background: rgba(255,255,255,0.7);
-      text-decoration: none;
-      color: inherit;
-      transition: border-color 160ms ease, transform 160ms ease;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.88);
     }
-    a.lab:hover { border-color: var(--accent); transform: translateY(-1px); }
-    a.lab strong { color: var(--accent); }
-    .status { font-size: 0.85rem; color: var(--muted); }
+    .lab h2 { margin: 0 0 0.3rem; font-size: 1.05rem; color: var(--accent); }
+    .meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.45rem; }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      background: var(--tag-bg);
+      color: var(--accent);
+      margin-right: 0.35rem;
+    }
+    .badge.live { background: #d4f4dd; color: #0a5c2d; }
+    .links { margin-top: 0.75rem; font-size: 0.85rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .links a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .links a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
   <main>
-    <div class="banner">Simulated offline preview · no AWS account · no network requests required</div>
-    <h1>AWS Labs catalog</h1>
-    <p>Account-free static previews. Live sandbox applies stay in each lab's scripts; see each lab's README for its verified status and receipts.</p>
-    <a class="lab" href="./agentcore-member-services/">
-      <strong>AgentCore: Credit Union Member Operations Sandbox</strong>
-      <div class="status">Live verified (2026-12-21, us-west-2) · static preview below</div>
-      <p>Harness + Gateway + Policy ENFORCE over synthetic membership, loan, and dispute tools.</p>
-    </a>
-    <a class="lab" href="../labs/agentcore/README.md">
-      <strong>AgentCore: equipment checkout desk</strong>
-      <div class="status">Planned</div>
-      <p>Companion planned lab (README). Preview UI not shipped yet.</p>
-    </a>
+    <div class="banner">Simulated offline catalog · 12 AWS Data &amp; AI labs · $0.00 AWS spend · zero external requests</div>
+    <h1>AWS Labs: Latest Data &amp; AI IaC Library</h1>
+    <p>Frugal, schema-verified CloudFormation prototypes across realistic fictional industries. Every lab supports local offline validation, dated list-price estimation, explicit sandbox approval guards, and verified teardown.</p>
+
+    <div class="filters" role="group" aria-label="Filter labs by category">
+      <button type="button" class="active" data-cat="all">All (12)</button>
+      <button type="button" data-cat="agentic">Agentic AI (4)</button>
+      <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (4)</button>
+      <button type="button" data-cat="data">AI-Native Storage &amp; Data (4)</button>
+    </div>
+
+    <div class="grid" id="lab-grid"></div>
   </main>
+
+  <script>
+    (function () {
+      const LABS = [
+        {
+          slug: "agentcore-member-services",
+          title: "AgentCore: Credit Union Member Operations Sandbox",
+          cat: "agentic",
+          tier: "Live verified baseline (2026-12-21) · v0.4.0 hardened",
+          live: true,
+          industry: "Financial Services / Credit Union",
+          services: "AgentCore Harness, Gateway, Cedar Policy ENFORCE, DynamoDB On-Demand, Cognito LITE",
+          cost: "~$0.0365/run · $0.00/day idle",
+          preview: "./agentcore-member-services/",
+          readme: "../labs/agentcore-member-services/README.md"
+        },
+        {
+          slug: "agentcore",
+          title: "AgentCore: Governed Equipment Checkout Desk",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Media Production & Broadcast Operations",
+          services: "AgentCore Harness, Gateway, Cedar PolicyEngine (ENFORCE), Lambda",
+          cost: "~$0.021/run · $0.00/day idle",
+          preview: "./agentcore/",
+          readme: "../labs/agentcore/README.md"
+        },
+        {
+          slug: "agentcore-code-interpreter",
+          title: "AgentCore Code Interpreter & Evaluator: Retail Forecast Sandbox",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Retail Merchandising & Demand Forecasting",
+          services: "AgentCore CodeInterpreterCustom (SANDBOX), CodeBased Evaluator",
+          cost: "~$0.015/run · $0.00/day idle",
+          readme: "../labs/agentcore-code-interpreter/README.md"
+        },
+        {
+          slug: "lambda-durable-agent",
+          title: "Lambda Durable Functions: Checkpoint-and-Replay Regulatory Agent",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Biotech & Pharmaceutical Regulatory Operations",
+          services: "AWS Lambda DurableConfig, Bedrock Nova Lite, DynamoDB On-Demand",
+          cost: "~$0.004/run · $0.00/day idle",
+          readme: "../labs/lambda-durable-agent/README.md"
+        },
+        {
+          slug: "bedrock-automated-reasoning",
+          title: "Bedrock Automated Reasoning Checks: Insurance Underwriting Verification",
+          cat: "bedrock",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Insurance & Actuarial Underwriting",
+          services: "Bedrock AutomatedReasoningPolicy, Guardrail, Lambda",
+          cost: "~$0.008/run · $0.00/day idle",
+          readme: "../labs/bedrock-automated-reasoning/README.md"
+        },
+        {
+          slug: "bedrock-data-automation",
+          title: "Bedrock Data Automation: Confidence-Gated Claims Extraction",
+          cat: "bedrock",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Manufacturing QA & Commercial Property Claims",
+          services: "Bedrock Blueprint, DataAutomationProject, S3, DynamoDB On-Demand",
+          cost: "~$0.045/run · $0.00/day idle",
+          readme: "../labs/bedrock-data-automation/README.md"
+        },
+        {
+          slug: "bedrock-intelligent-routing",
+          title: "Bedrock Intelligent Prompt Routing & Inference Profiles: SaaS FinOps",
+          cat: "bedrock",
+          tier: "Offline validated (2026-12-24)",
+          industry: "B2B SaaS Customer Operations & AI FinOps",
+          services: "Bedrock IntelligentPromptRouter, ApplicationInferenceProfile, Prompt",
+          cost: "~$0.008/run · $0.00/day idle",
+          readme: "../labs/bedrock-intelligent-routing/README.md"
+        },
+        {
+          slug: "bedrock-flows-orchestration",
+          title: "Bedrock Flows & Guardrails: Renewable Energy Grid Dispatch",
+          cat: "bedrock",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Energy Grid & Renewable Dispatch",
+          services: "Bedrock Flow, FlowVersion, FlowAlias, Guardrail, Lambda",
+          cost: "~$0.005/run · $0.00/day idle",
+          readme: "../labs/bedrock-flows-orchestration/README.md"
+        },
+        {
+          slug: "s3-vectors-rag",
+          title: "Amazon S3 Vectors: Sub-Penny Clinical Protocol Semantic Retrieval",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Healthcare & Clinical Research",
+          services: "S3 Vectors VectorBucket, Index (cosine float32), Titan Embed v2",
+          cost: "~$0.006/run · $0.00/day idle",
+          readme: "../labs/s3-vectors-rag/README.md"
+        },
+        {
+          slug: "s3-tables-lakehouse",
+          title: "Amazon S3 Tables & Athena: Managed Iceberg Cold-Chain Lakehouse",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Global Logistics & Cold-Chain Supply",
+          services: "S3 Tables TableBucket/Namespace/Table (Iceberg), Athena WorkGroup Cutoff",
+          cost: "~$0.005/run · $0.00/day idle",
+          readme: "../labs/s3-tables-lakehouse/README.md"
+        },
+        {
+          slug: "aurora-dsql-ledger",
+          title: "Amazon Aurora DSQL: Serverless Active-Active Clearing Ledger",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "FinTech & Payment Clearing",
+          services: "Aurora DSQL Cluster (IAM-only auth), Lambda OCC 40001 Retry",
+          cost: "~$0.012/run · $0.00/day idle",
+          readme: "../labs/aurora-dsql-ledger/README.md"
+        },
+        {
+          slug: "clean-rooms-privacy-analytics",
+          title: "AWS Clean Rooms: Differential Privacy Multi-Party Cohort Overlap",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Retail Media & Healthcare Cohort Insights",
+          services: "Clean Rooms Collaboration, Membership, ConfiguredTable, DP Budget",
+          cost: "~$0.041/run · $0.00/day idle",
+          readme: "../labs/clean-rooms-privacy-analytics/README.md"
+        }
+      ];
+
+      const grid = document.getElementById("lab-grid");
+      function render(cat) {
+        const list = cat === "all" ? LABS : LABS.filter((l) => l.cat === cat);
+        grid.innerHTML = list.map((l) => `
+          <article class="lab">
+            <div>
+              <div class="meta">
+                <span class="badge ${l.live ? "live" : ""}">${l.tier}</span>
+              </div>
+              <h2>${l.title}</h2>
+              <div class="meta"><strong>${l.industry}</strong></div>
+              <p style="font-size:0.86rem;margin:0.35rem 0;">${l.services}</p>
+              <div class="meta">Estimate (unmeasured): ${l.cost}</div>
+            </div>
+            <div class="links">
+              ${l.preview ? `<a href="${l.preview}">Open Interactive Preview</a>` : ""}
+              <a href="${l.readme}">Lab README &amp; IaC</a>
+            </div>
+          </article>
+        `).join("");
+      }
+
+      document.querySelectorAll(".filters button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".filters button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          render(btn.dataset.cat);
+        });
+      });
+      render("all");
+    })();
+  </script>
 </body>
 </html>

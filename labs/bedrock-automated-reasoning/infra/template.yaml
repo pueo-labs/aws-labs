@@ -1,0 +1,166 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon Bedrock Automated Reasoning Checks prototype for synthetic insurance
+  underwriting verification (Beacon Synthetic Mutual). Combines an AutomatedReasoningPolicy
+  with a Bedrock Guardrail to mathematically verify LLM coverage explanations against formal
+  rules. Zero NAT, zero idle compute, 1-day log retention.
+
+Metadata:
+  LabSlug: bedrock-automated-reasoning
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  UnderwritingReasoningPolicy:
+    Type: AWS::Bedrock::AutomatedReasoningPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "BeaconUnderwriting${RunId}"
+      Description: Formal SMT rules for synthetic homeowners windstorm and flood coverage eligibility
+      ForceDelete: true
+      PolicyDefinition:
+        Version: "1.0"
+        Variables:
+          - Name: has_flood_endorsement
+            Type: bool
+            Description: Whether the synthetic policyholder purchased the separate flood rider.
+          - Name: roof_age_years
+            Type: int
+            Description: Age of the insured roof in whole years.
+          - Name: coastal_zone
+            Type: bool
+            Description: Whether property sits inside synthetic Coastal Wind Zone A.
+          - Name: flood_covered
+            Type: bool
+            Description: Whether flood damage is eligible for payout.
+          - Name: wind_deductible_pct
+            Type: int
+            Description: Required windstorm percentage deductible.
+        Rules:
+          - Id: R00000000001
+            Expression: "(=> (not has_flood_endorsement) (not flood_covered))"
+            AlternateExpression: "If the policy does not include a flood endorsement, flood damage is not covered."
+          - Id: R00000000002
+            Expression: "(=> coastal_zone (>= wind_deductible_pct 5))"
+            AlternateExpression: "Properties in Coastal Wind Zone A require at least a 5 percent wind deductible."
+          - Id: R00000000003
+            Expression: "(=> (> roof_age_years 20) (>= wind_deductible_pct 3))"
+            AlternateExpression: "Roofs older than 20 years require at least a 3 percent wind deductible."
+      Tags:
+        - Key: lab
+          Value: bedrock-automated-reasoning
+        - Key: run-id
+          Value: !Ref RunId
+
+  UnderwritingReasoningPolicyVersion:
+    Type: AWS::Bedrock::AutomatedReasoningPolicyVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      PolicyArn: !GetAtt UnderwritingReasoningPolicy.PolicyArn
+      Description: !Sub "Versioned underwriting logic for ${RunId}"
+
+  UnderwritingGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "beacon-ar-guard-${RunId}"
+      Description: Guardrail attaching Automated Reasoning policy to block unverified coverage promises
+      BlockedInputMessaging: Input blocked by synthetic underwriting guardrail.
+      BlockedOutputsMessaging: Output blocked because the coverage claim contradicts formal underwriting rules.
+      AutomatedReasoningPolicyConfig:
+        ConfidenceThreshold: 0.8
+        Policies:
+          - !Sub "${UnderwritingReasoningPolicy.PolicyArn}:${UnderwritingReasoningPolicyVersion.Version}"
+      Tags:
+        - Key: lab
+          Value: bedrock-automated-reasoning
+        - Key: run-id
+          Value: !Ref RunId
+
+  UnderwritingGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      GuardrailIdentifier: !GetAtt UnderwritingGuardrail.GuardrailId
+      Description: !Sub "Immutable guardrail version for ${RunId}"
+
+  VerifierRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "ar-verifier-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: ApplyGuardrailOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:ApplyGuardrail
+                Resource: !GetAtt UnderwritingGuardrail.GuardrailArn
+
+  VerifierLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/ar-verifier-${RunId}"
+      RetentionInDays: 1
+
+  VerifierFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: VerifierLogGroup
+    Properties:
+      FunctionName: !Sub "ar-verifier-${RunId}"
+      Runtime: python3.12
+      Handler: reasoning_verifier.lambda_handler
+      Role: !GetAtt VerifierRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          GUARDRAIL_ID: !GetAtt UnderwritingGuardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt UnderwritingGuardrailVersion.Version
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"ok": True, "note": "Deploy overlays src/reasoning_verifier.py"}
+
+Outputs:
+  AutomatedReasoningPolicyArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt UnderwritingReasoningPolicy.PolicyArn
+  GuardrailArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt UnderwritingGuardrail.GuardrailArn
+  GuardrailVersion:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt UnderwritingGuardrailVersion.Version
+  VerifierFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref VerifierFunction

@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon Bedrock AgentCore CodeInterpreterCustom (SANDBOX zero-egress mode)
+  paired with an on-demand CodeBased Evaluator Lambda (Cinder & Pine Synthetic Retail).
+  Proves isolated quantitative Python execution and deterministic rubric verification.
+  Zero NAT, zero continuous evaluations, zero idle compute.
+
+Metadata:
+  LabSlug: agentcore-code-interpreter
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  CodeInterpreterRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acci-sandbox-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: MinimalSandboxLogs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/*"
+
+  RetailAnalyticsSandbox:
+    Type: AWS::BedrockAgentCore::CodeInterpreterCustom
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "RetailSandbox_${RunId}"
+      Description: Isolated zero-internet-egress Python sandbox for retail safety-stock math
+      ExecutionRoleArn: !GetAtt CodeInterpreterRole.Arn
+      NetworkConfiguration:
+        NetworkMode: SANDBOX
+      Tags:
+        lab: agentcore-code-interpreter
+        run-id: !Ref RunId
+
+  EvaluatorLambdaRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "acci-eval-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  EvaluatorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/acci-eval-${RunId}"
+      RetentionInDays: 1
+
+  EvaluatorLambda:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: EvaluatorLogGroup
+    Properties:
+      FunctionName: !Sub "acci-eval-${RunId}"
+      Runtime: python3.12
+      Handler: evaluator_rubric.lambda_handler
+      Role: !GetAtt EvaluatorLambdaRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"score": 1.0, "note": "Deploy overlays src/evaluator_rubric.py"}
+
+  EvaluatorInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsSandboxConfirmed
+    Properties:
+      FunctionName: !Ref EvaluatorLambda
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  ForecastAccuracyEvaluator:
+    Type: AWS::BedrockAgentCore::Evaluator
+    Condition: IsSandboxConfirmed
+    DependsOn: EvaluatorInvokePermission
+    Properties:
+      EvaluatorName: !Sub "RetailMathEval_${RunId}"
+      Description: Deterministic code-based evaluator checking retail forecast accuracy and margin floor
+      Level: TRACE
+      EvaluatorConfig:
+        CodeBased:
+          LambdaConfig:
+            LambdaArn: !GetAtt EvaluatorLambda.Arn
+            LambdaTimeoutInSeconds: 15
+      Tags:
+        - Key: lab
+          Value: agentcore-code-interpreter
+        - Key: run-id
+          Value: !Ref RunId
+
+Outputs:
+  CodeInterpreterArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt RetailAnalyticsSandbox.CodeInterpreterArn
+  EvaluatorArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ForecastAccuracyEvaluator.EvaluatorArn
+  EvaluatorLambdaName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref EvaluatorLambda

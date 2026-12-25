@@ -1,0 +1,165 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal AWS Clean Rooms differential-privacy cohort overlap prototype
+  (Bayside Synthetic Health & Retail Media). Provisions a Collaboration,
+  Membership, Glue catalog table, Clean Rooms ConfiguredTable with minimum
+  aggregation threshold, and Differential Privacy budget template. Zero NAT, zero idle compute.
+
+Metadata:
+  LabSlug: clean-rooms-privacy-analytics
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  EpsilonBudget:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 20
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  CohortDataBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireSyntheticCohortAfterOneDay
+            Status: Enabled
+            ExpirationInDays: 1
+
+  CohortGlueDatabase:
+    Type: AWS::Glue::Database
+    Condition: IsSandboxConfirmed
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "cleanrooms_syn_${RunId}"
+        Description: Synthetic hashed-ID cohort metadata database
+
+  CohortGlueTable:
+    Type: AWS::Glue::Table
+    Condition: IsSandboxConfirmed
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref CohortGlueDatabase
+      TableInput:
+        Name: campaign_exposures
+        TableType: EXTERNAL_TABLE
+        StorageDescriptor:
+          Location: !Sub "s3://${CohortDataBucket}/exposures/"
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+          Columns:
+            - Name: hashed_household_id
+              Type: string
+            - Name: campaign_group
+              Type: string
+            - Name: zip3_region
+              Type: string
+
+  CohortCollaboration:
+    Type: AWS::CleanRooms::Collaboration
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "BaysideCohortCollab-${RunId}"
+      Description: Synthetic privacy-preserving cohort overlap collaboration
+      CreatorDisplayName: BaysideSyntheticSponsor
+      CreatorMemberAbilities:
+        - CAN_QUERY
+        - CAN_RECEIVE_RESULTS
+      QueryLogStatus: DISABLED
+      Tags:
+        - Key: lab
+          Value: clean-rooms-privacy-analytics
+        - Key: run-id
+          Value: !Ref RunId
+
+  CohortMembership:
+    Type: AWS::CleanRooms::Membership
+    Condition: IsSandboxConfirmed
+    Properties:
+      CollaborationIdentifier: !GetAtt CohortCollaboration.CollaborationIdentifier
+      QueryLogStatus: DISABLED
+      Tags:
+        - Key: lab
+          Value: clean-rooms-privacy-analytics
+        - Key: run-id
+          Value: !Ref RunId
+
+  ExposuresConfiguredTable:
+    Type: AWS::CleanRooms::ConfiguredTable
+    Condition: IsSandboxConfirmed
+    DependsOn: CohortGlueTable
+    Properties:
+      Name: !Sub "exposures_cfg_${RunId}"
+      Description: Aggregation-only synthetic exposures table (no raw row export)
+      AnalysisMethod: DIRECT_QUERY
+      AllowedColumns:
+        - hashed_household_id
+        - campaign_group
+        - zip3_region
+      TableReference:
+        Glue:
+          DatabaseName: !Ref CohortGlueDatabase
+          TableName: campaign_exposures
+      Tags:
+        - Key: lab
+          Value: clean-rooms-privacy-analytics
+        - Key: run-id
+          Value: !Ref RunId
+
+  DifferentialPrivacyBudget:
+    Type: AWS::CleanRooms::PrivacyBudgetTemplate
+    Condition: IsSandboxConfirmed
+    Properties:
+      MembershipIdentifier: !GetAtt CohortMembership.MembershipIdentifier
+      PrivacyBudgetType: DIFFERENTIAL_PRIVACY
+      AutoRefresh: NONE
+      Parameters:
+        Epsilon: !Ref EpsilonBudget
+        UsersNoisePerQuery: 15
+      Tags:
+        - Key: lab
+          Value: clean-rooms-privacy-analytics
+        - Key: run-id
+          Value: !Ref RunId
+
+Outputs:
+  CollaborationId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt CohortCollaboration.CollaborationIdentifier
+  MembershipId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt CohortMembership.MembershipIdentifier
+  ConfiguredTableId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ExposuresConfiguredTable.ConfiguredTableIdentifier
+  PrivacyBudgetTemplateId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DifferentialPrivacyBudget.PrivacyBudgetTemplateIdentifier

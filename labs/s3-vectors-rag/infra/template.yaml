@@ -1,0 +1,159 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal Amazon S3 Vectors RAG prototype for synthetic clinical trial protocol search
+  (Pacific Synthetic Oncology Cooperative). Uses native AWS::S3Vectors::VectorBucket
+  and AWS::S3Vectors::Index (cosine float32) with metadata filtering instead of an
+  always-on vector cluster. Zero NAT, zero idle cluster compute, 1-day log retention.
+
+Metadata:
+  LabSlug: s3-vectors-rag
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "2026-12-24"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+    ConstraintDescription: Alphanumeric RunId (3-24 chars).
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  EmbeddingDimension:
+    Type: Number
+    Default: 1024
+    AllowedValues: [256, 512, 1024]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  ProtocolVectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      VectorBucketName: !Sub "s3vec-clin-${AWS::AccountId}-${RunId}"
+      EncryptionConfiguration:
+        SseType: AES256
+      Tags:
+        - Key: lab
+          Value: s3-vectors-rag
+        - Key: run-id
+          Value: !Ref RunId
+
+  ProtocolVectorIndex:
+    Type: AWS::S3Vectors::Index
+    Condition: IsSandboxConfirmed
+    Properties:
+      VectorBucketArn: !GetAtt ProtocolVectorBucket.VectorBucketArn
+      IndexName: !Sub "protocols-${RunId}"
+      DataType: float32
+      Dimension: !Ref EmbeddingDimension
+      DistanceMetric: cosine
+      MetadataConfiguration:
+        NonFilterableMetadataKeys:
+          - excerpt_text
+          - citation_url
+      Tags:
+        - Key: lab
+          Value: s3-vectors-rag
+        - Key: run-id
+          Value: !Ref RunId
+
+  RetrieverRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "s3vec-retriever-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: S3VectorsAndBedrockEmbed
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: QueryAndPutVectors
+                Effect: Allow
+                Action:
+                  - s3vectors:PutVectors
+                  - s3vectors:QueryVectors
+                  - s3vectors:GetVectors
+                  - s3vectors:DeleteVectors
+                Resource:
+                  - !GetAtt ProtocolVectorBucket.VectorBucketArn
+                  - !GetAtt ProtocolVectorIndex.IndexArn
+              - Sid: InvokePinnedEmbedder
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.titan-embed-text-v2:0"
+
+  ProtocolVectorBucketPolicy:
+    Type: AWS::S3Vectors::VectorBucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      VectorBucketArn: !GetAtt ProtocolVectorBucket.VectorBucketArn
+      Policy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3vectors:*"
+            Resource:
+              - !GetAtt ProtocolVectorBucket.VectorBucketArn
+              - !Sub "${ProtocolVectorBucket.VectorBucketArn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  RetrieverLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/s3vec-retriever-${RunId}"
+      RetentionInDays: 1
+
+  RetrieverFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: RetrieverLogGroup
+    Properties:
+      FunctionName: !Sub "s3vec-retriever-${RunId}"
+      Runtime: python3.12
+      Handler: retriever.lambda_handler
+      Role: !GetAtt RetrieverRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          VECTOR_BUCKET_ARN: !GetAtt ProtocolVectorBucket.VectorBucketArn
+          VECTOR_INDEX_NAME: !Sub "protocols-${RunId}"
+      Code:
+        ZipFile: |
+          import json
+          def lambda_handler(event, context):
+              return {"ok": True, "note": "Deploy overlays src/retriever.py"}
+
+Outputs:
+  VectorBucketArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ProtocolVectorBucket.VectorBucketArn
+  VectorIndexArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ProtocolVectorIndex.IndexArn
+  RetrieverFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref RetrieverFunction

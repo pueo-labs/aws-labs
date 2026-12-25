@@ -1,0 +1,31 @@
+{
+  "carrier": "Beacon Synthetic Mutual Insurance",
+  "cases": [
+    {
+      "id": "CASE-VALID-COASTAL",
+      "facts": {"has_flood_endorsement": false, "roof_age_years": 12, "coastal_zone": true},
+      "llm_claim": {"flood_covered": false, "wind_deductible_pct": 5},
+      "expected_finding": "VALID"
+    },
+    {
+      "id": "CASE-INVALID-HALLUCINATED-FLOOD",
+      "facts": {"has_flood_endorsement": false, "roof_age_years": 8, "coastal_zone": false},
+      "llm_claim": {"flood_covered": true, "wind_deductible_pct": 2},
+      "expected_finding": "INVALID",
+      "expected_rule": "R00000000001"
+    },
+    {
+      "id": "CASE-INVALID-LOW-COASTAL-DEDUCTIBLE",
+      "facts": {"has_flood_endorsement": true, "roof_age_years": 22, "coastal_zone": true},
+      "llm_claim": {"flood_covered": true, "wind_deductible_pct": 2},
+      "expected_finding": "INVALID",
+      "expected_rule": "R00000000002"
+    },
+    {
+      "id": "CASE-SATISFIABLE-MISSING-RIDER-FACT",
+      "facts": {"roof_age_years": 10, "coastal_zone": false},
+      "llm_claim": {"flood_covered": true, "wind_deductible_pct": 2},
+      "expected_finding": "SATISFIABLE"
+    }
+  ]
+}

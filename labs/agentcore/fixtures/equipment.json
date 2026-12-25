@@ -1,0 +1,34 @@
+{
+  "studio": "Northwind Synthetic Broadcast Gear Cage",
+  "disclaimer": "100% fictional synthetic equipment catalog for learning and offline validation.",
+  "items": [
+    {
+      "item_id": "REC-204",
+      "name": "Field Audio Recorder Mk4",
+      "tier": "standard",
+      "available": 3,
+      "daily_replacement_value_usd": 650,
+      "policy_rule": "PERMIT (standard tier)"
+    },
+    {
+      "item_id": "MIC-118",
+      "name": "Shotgun Boom Kit Pro",
+      "tier": "standard",
+      "available": 5,
+      "daily_replacement_value_usd": 420,
+      "policy_rule": "PERMIT (standard tier)"
+    },
+    {
+      "item_id": "CAM-900",
+      "name": "Cinema RAW Aerial Drone Rig",
+      "tier": "restricted",
+      "available": 1,
+      "daily_replacement_value_usd": 24500,
+      "policy_rule": "FORBID (restricted tier requires FAA pilot + supervisor signoff)"
+    }
+  ],
+  "crew": [
+    {"crew_id": "CREW-401", "role": "Field Producer", "clearance": "standard"},
+    {"crew_id": "CREW-409", "role": "Junior Audio Tech", "clearance": "standard"}
+  ]
+}

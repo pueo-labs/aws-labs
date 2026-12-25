@@ -1,0 +1,39 @@
+{
+  "slug": "s3-tables-lakehouse",
+  "title": "Amazon S3 Tables & Athena: Managed Iceberg Cold-Chain Telemetry Lakehouse",
+  "version": "0.1.0",
+  "industry": "Global Logistics & Cold-Chain Supply",
+  "aws_services": [
+    "Amazon S3 Tables (TableBucket + Namespace + Table Iceberg)",
+    "Amazon Athena (WorkGroup with BytesScannedCutoffPerQuery + NamedQuery)",
+    "Amazon S3 (query results bucket with 1-day lifecycle expiry)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Meridian Synthetic Cold-Chain Logistics / Vaccine & Biologics Container Telemetry",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.15,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3tables-table.html",
+    "https://docs.aws.amazon.com/athena/latest/ug/manage-queries-control-costs-with-workgroups.html",
+    "https://aws.amazon.com/s3/pricing/",
+    "https://aws.amazon.com/athena/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated using a local Apache Iceberg partition-pruning and Athena bytes-scanned economics engine; zero AWS spend incurred."
+  ]
+}
