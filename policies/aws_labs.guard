@@ -1,0 +1,75 @@
+# AWS CloudFormation Guard (cfn-guard) policy-as-code rule pack for pueo-labs/aws-labs
+# Enforced natively by tools/policy_gate.py in offline CI and compatible with cfn-guard CLI.
+
+let nat_gateways = Resources.*[ Type == 'AWS::EC2::NatGateway' ]
+rule FINOPS_NO_NAT_GATEWAY {
+    %nat_gateways empty
+    <<Frugal default violation: NAT Gateways (~$32/mo idle) are prohibited in sandbox reference labs.>>
+}
+
+let agentcore_memories = Resources.*[ Type == 'AWS::BedrockAgentCore::Memory' ]
+rule SEC_AGENTCORE_MEMORY_DISABLED {
+    %agentcore_memories empty
+    <<Frugal default violation: Managed AgentCore Memory must remain disabled by default.>>
+}
+
+let ddb_tables = Resources.*[ Type == 'AWS::DynamoDB::Table' ]
+rule FINOPS_NO_PROVISIONED_DDB when %ddb_tables !empty {
+    %ddb_tables.Properties.BillingMode == 'PAY_PER_REQUEST'
+    <<DynamoDB tables must use PAY_PER_REQUEST on-demand billing for $0 idle cost.>>
+}
+
+let log_groups = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+rule FINOPS_LOG_RETENTION_BOUNDED when %log_groups !empty {
+    %log_groups.Properties.RetentionInDays exists
+    %log_groups.Properties.RetentionInDays <= 7
+    <<CloudWatch LogGroups must set RetentionInDays <= 7 days.>>
+}
+
+let s3_buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule SEC_S3_PRIVATE_AND_ENCRYPTED when %s3_buckets !empty {
+    %s3_buckets.Properties.BucketEncryption exists
+    %s3_buckets.Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+    %s3_buckets.Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+    %s3_buckets.Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+    %s3_buckets.Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+    %s3_buckets.Properties.LifecycleConfiguration exists
+    <<S3 buckets must enable encryption, full PublicAccessBlockConfiguration, and LifecycleConfiguration expiration.>>
+}
+
+let cognito_pools = Resources.*[ Type == 'AWS::Cognito::UserPool' ]
+rule SEC_COGNITO_ADMIN_CREATE_AND_LITE when %cognito_pools !empty {
+    %cognito_pools.Properties.UserPoolTier == 'LITE'
+    %cognito_pools.Properties.AdminCreateUserConfig.AllowAdminCreateUserOnly == true
+    <<Cognito UserPools must pin UserPoolTier: LITE and AllowAdminCreateUserOnly: true.>>
+}
+
+let dsql_clusters = Resources.*[ Type == 'AWS::DSQL::Cluster' ]
+rule SEC_DSQL_DELETION_UNPROTECTED_SANDBOX when %dsql_clusters !empty {
+    %dsql_clusters.Properties.DeletionProtectionEnabled == false
+    <<Aurora DSQL sandbox clusters must set DeletionProtectionEnabled: false for clean teardown.>>
+}
+
+let code_interpreters = Resources.*[ Type == 'AWS::BedrockAgentCore::CodeInterpreterCustom' ]
+rule SEC_CODE_INTERPRETER_SANDBOX_MODE when %code_interpreters !empty {
+    %code_interpreters.Properties.NetworkConfiguration.NetworkMode == 'SANDBOX'
+    <<AgentCore Code Interpreter must run in NetworkMode: SANDBOX (no egress).>>
+}
+
+let athena_workgroups = Resources.*[ Type == 'AWS::Athena::WorkGroup' ]
+rule FINOPS_ATHENA_BYTES_CUTOFF when %athena_workgroups !empty {
+    %athena_workgroups.Properties.WorkGroupConfiguration.BytesScannedCutoffPerQuery exists
+    %athena_workgroups.Properties.WorkGroupConfiguration.BytesScannedCutoffPerQuery <= 104857600
+    <<Athena WorkGroups must enforce BytesScannedCutoffPerQuery <= 100 MB (104857600 bytes).>>
+}
+
+let iam_roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+rule IAM_NO_ADMIN_WILDCARD when %iam_roles !empty {
+    %iam_roles.Properties.Policies[*].PolicyDocument.Statement[*] {
+        when Effect == 'Allow' {
+            Action != '*'
+            Resource != '*' or Action != ['*']
+        }
+    }
+    <<IAM inline policies must never grant wildcard Action '*' with wildcard Resource '*'.>>
+}

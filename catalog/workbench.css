@@ -32,6 +32,15 @@ body {
   gap: 0.5rem 1rem;
   justify-content: center;
 }
+.banner.live {
+  background: #e6f4ea;
+  color: #134e2e;
+  border-bottom-color: #a3d9b1;
+}
+.sim-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 
 .layout {
   display: grid;

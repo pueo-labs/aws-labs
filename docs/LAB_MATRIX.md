@@ -14,7 +14,9 @@ Generated directly from each lab's `manifest.json`, `infra/template.yaml` SHA-25
 | [bedrock-intelligent-routing](../labs/bedrock-intelligent-routing/README.md) | B2B SaaS Customer Operations & AI FinOps | `0.1.0` | `offline_validated` | 4 | `8a6bd9135ec7` | `$0.0080` | `$0.00` | 2026-12-24 |
 | [clean-rooms-privacy-analytics](../labs/clean-rooms-privacy-analytics/README.md) | Retail Media & Healthcare Cohort Insights | `0.1.0` | `offline_validated` | 7 | `fa4e970627e8` | `$0.0410` | `$0.00` | 2026-12-24 |
 | [lambda-durable-agent](../labs/lambda-durable-agent/README.md) | Biotech & Pharmaceutical Regulatory Operations | `0.1.0` | `offline_validated` | 4 | `7ad25b64078c` | `$0.0040` | `$0.00` | 2026-12-24 |
+| [s3-metadata-governance](../labs/s3-metadata-governance/README.md) | Cybersecurity & Financial Data Governance | `0.1.0` | `offline_validated` | 7 | `f389ed93cc46` | `$0.0060` | `$0.00` | 2026-12-24 |
 | [s3-tables-lakehouse](../labs/s3-tables-lakehouse/README.md) | Global Logistics & Cold-Chain Supply | `0.1.0` | `offline_validated` | 6 | `6cf06038b8ef` | `$0.0050` | `$0.00` | 2026-12-24 |
 | [s3-vectors-rag](../labs/s3-vectors-rag/README.md) | Healthcare & Clinical Research | `0.1.0` | `offline_validated` | 6 | `a755d242f9c6` | `$0.0060` | `$0.00` | 2026-12-24 |
+| [strands-agentcore-lakehouse](../labs/strands-agentcore-lakehouse/README.md) | Enterprise Supply Chain & Manufacturing | `0.1.0` | `offline_validated` | 16 | `3d41e508af7c` | `$0.0145` | `$0.00` | 2026-12-24 |
 
 All price figures are unmeasured list-price estimates before any free tier or credits.

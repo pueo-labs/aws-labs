@@ -18,10 +18,12 @@ Built to the open [Agent Skills (`SKILL.md`)](https://agentskills.io) standard w
 
 - **Antigravity:** Auto-discovers `.agents/skills/` and `.agents/plugins/aws-labs-research/plugin.json` plus root `AGENTS.md`.
 - **Claude Code:** Packaged via `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` so the repository can be added as a plugin marketplace directly.
-- **Official AWS MCP Servers (`.mcp.json`):** Pre-configured template referencing:
+- **MCP Servers (`.mcp.json`):** Pre-configured with our runnable local server plus 3 official AWS MCP servers:
+  - `aws-labs-local` (`python3 tools/aws_labs_mcp.py`, zero-dependency JSON-RPC 2.0 over stdio exposing 6 tools: `aws_cfn_schema_lookup`, `aws_boto3_operation_lookup`, `aws_whats_new_data_ai`, `aws_policy_and_cost_scan`, `aws_lab_validate_offline`, `aws_lab_list`)
   - `aws-knowledge-mcp-server` (`https://knowledge-mcp.global.api.aws`, zero AWS account required)
   - `aws-pricing-mcp-server` (`uvx awslabs.aws-pricing-mcp-server@latest`)
   - `aws-iac-mcp-server` (`uvx awslabs.aws-iac-mcp-server@latest`)
+- **Automated Weekly AWS Radar (`.github/workflows/aws-radar.yml`):** Runs every Monday at 14:00 UTC (or on manual dispatch) with zero AWS credentials to pull live AWS What's New Data & AI announcements and latest `cfn-lint` schema inventories into GitHub Actions job summaries and artifacts.
 
 ## 3. Zero-Credential Research CLI Examples
 
@@ -36,7 +38,11 @@ python tools/aws_research.py cfn-schema AWS::Lambda::Function
 # Check public AWS Bulk Price List offer URLs (no AWS credentials)
 python tools/aws_research.py pricing-fetch --service Bedrock
 
-# Audit all 12 labs for manifest, cfn-lint, pricing, and security hygiene
+# Audit all 14 labs for 12-rule Policy-as-Code, manifest, cfn-lint, pricing, and security hygiene
+python tools/policy_gate.py --strict
 python tools/aws_research.py lab-audit --strict
 python tools/aws_research.py pricing-audit
+
+# Start the zero-credential stdio MCP server
+python tools/aws_labs_mcp.py
 ```

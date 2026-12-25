@@ -451,6 +451,91 @@
         document.getElementById("m3").onclick = () => { document.getElementById("ms-amt").value = 0; run(); };
         run();
       }
+    },
+    {
+      slug: "s3-metadata-governance",
+      title: "Amazon S3 Metadata V2 & Athena: Live Journal PII Governance",
+      industry: "Cybersecurity & Financial Data Governance",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Sentinel Synthetic Financial Vault: live S3 Metadata V2 Iceberg Journal/Inventory tables + Athena 100 MB cutoff PII drift detection.",
+      singleRunUsd: 0.006,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::S3::Bucket (MetadataConfiguration V2)", "AWS::Athena::WorkGroup", "AWS::Athena::NamedQuery", "AWS::Lambda::Function"],
+      botoOps: ["s3:GetBucketMetadataConfiguration", "athena:StartQueryExecution", "athena:GetQueryResults"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label><input type="checkbox" id="s3m-prune" checked /> Time-partitioned journal query (last 24h)</label>
+          <label>Athena WorkGroup Cutoff (MB): <input type="number" id="s3m-cut" value="100" min="10" max="500" /></label>
+        `;
+        const run = (unpruned) => {
+          const pruned = unpruned ? false : document.getElementById("s3m-prune").checked;
+          const cutoffBytes = Number(document.getElementById("s3m-cut").value || 100) * 1024 * 1024;
+          const scanned = pruned ? 11500000 : 185000000;
+          if (scanned > cutoffBytes) {
+            outEl.textContent = JSON.stringify({
+              mode: "SIMULATED_S3_METADATA_V2",
+              status: "CANCELLED_BY_WORKGROUP_CUTOFF",
+              bytes_scanned: scanned,
+              bytes_cutoff: cutoffBytes
+            }, null, 2);
+            return;
+          }
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_S3_METADATA_V2",
+            status: "SUCCEEDED",
+            bytes_scanned: scanned,
+            compliant_count: 2,
+            violation_count: 2,
+            violations: [
+              { key: "ledger/2026/12/24/customer-kyc-002-misconfigured.parquet", reasons: ["MISSING_SSE_KMS_FOR_RESTRICTED_PII", "MISSING_RETENTION_CLASS_TAG"] },
+              { key: "ledger/2026/12/24/wire-audit-untagged.csv", reasons: ["MISSING_RETENTION_CLASS_TAG"] }
+            ]
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="sm1">Audit S3 Metadata V2 Journal</button><button class="danger" id="sm2">Negative Control: Unpruned Full Table Scan</button>`;
+        document.getElementById("sm1").onclick = () => run(false);
+        document.getElementById("sm2").onclick = () => run(true);
+        run(false);
+      }
+    },
+    {
+      slug: "strands-agentcore-lakehouse",
+      title: "Strands Agent on AgentCore Runtime + S3 Tables PutRows",
+      industry: "Enterprise Supply Chain & Manufacturing",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Atlas Synthetic Manufacturing: Python 3.13 AgentCore Runtime + Cedar Gateway ENFORCE + direct s3tables:PutRows streaming into Iceberg.",
+      singleRunUsd: 0.0145,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::BedrockAgentCore::Runtime", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::PolicyEngine", "AWS::BedrockAgentCore::Policy", "AWS::S3Tables::Table"],
+      botoOps: ["bedrock-agentcore:InvokeAgentRuntime", "s3tables:PutRows (JSON)", "s3tables:GetTable"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Warehouse Zone:
+            <select id="st-zone">
+              <option value="approved_zone">approved_zone (US-WEST-A / EU-CENTRAL-B)</option>
+              <option value="embargoed_zone">embargoed_zone (OFFSHORE-99)</option>
+            </select>
+          </label>
+          <label>Reorder Quantity: <input type="number" id="st-qty" value="120" min="0" max="5000" /></label>
+        `;
+        const run = () => {
+          const zone = document.getElementById("st-zone").value;
+          const qty = Number(document.getElementById("st-qty").value || 0);
+          const ok = zone === "approved_zone" && qty >= 1 && qty <= 500;
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_STRANDS_AGENTCORE_PUTROWS",
+            cedar_decision: ok ? "ALLOW (PermitReorder)" : "DENY (-32002 ForbidReorder)",
+            warehouse_zone: zone,
+            quantity: qty,
+            s3tables_putrows_accepted: ok ? 1 : 0
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="sr1">Run Strands Reorder</button><button class="danger" id="sr2">Negative: Embargoed Zone</button><button class="danger" id="sr3">Negative: Qty 1,500 (>500)</button>`;
+        document.getElementById("sr1").onclick = run;
+        document.getElementById("sr2").onclick = () => { document.getElementById("st-zone").value = "embargoed_zone"; run(); };
+        document.getElementById("sr3").onclick = () => { document.getElementById("st-zone").value = "approved_zone"; document.getElementById("st-qty").value = 1500; run(); };
+        run();
+      }
     }
   ];
 
@@ -483,7 +568,9 @@
     "agentcore-code-interpreter": { src: "Retail Demand JSON", ctrl: "SANDBOX Zero-Egress + Evaluator", svc: "CodeInterpreter + Rubric", allow: "Score 1.0 (Margin >= 35%)", deny: "Score 0.0 (Floor Violated)" },
     "clean-rooms-privacy-analytics": { src: "Partner Cohort SQL", ctrl: "Clean Rooms DP (Epsilon=5, k>=25)", svc: "Collaboration + Glue Table", allow: "DP-Noised Aggregate", deny: "Small-k / Raw Row Denied" },
     "agentcore": { src: "Crew Gear Request", ctrl: "AgentCore Gateway Cedar ENFORCE", svc: "Harness + Lambda Gear Cage", allow: "Standard REC-204 Reserved", deny: "Restricted CAM-900 (-32002)" },
-    "agentcore-member-services": { src: "Cognito LITE Web UI", ctrl: "Gateway Cedar (1 <= USD <= 5000)", svc: "Harness + DynamoDB Ledger", allow: "<= $5,000 Posted to Ledger", deny: "> $5,000 / <= $0 (-32002)" }
+    "agentcore-member-services": { src: "Cognito LITE Web UI", ctrl: "Gateway Cedar (1 <= USD <= 5000)", svc: "Harness + DynamoDB Ledger", allow: "<= $5,000 Posted to Ledger", deny: "> $5,000 / <= $0 (-32002)" },
+    "s3-metadata-governance": { src: "S3 Object Mutations", ctrl: "S3 Metadata V2 + Athena 100 MB", svc: "Journal/Inventory + Lambda", allow: "2 PII Violations Flagged", deny: "Unpruned Scan Cancelled" },
+    "strands-agentcore-lakehouse": { src: "Supply Reorder Event", ctrl: "AgentCore Runtime + Cedar ENFORCE", svc: "S3 Tables PutRows (Iceberg)", allow: "Approved Zone PutRows = 1", deny: "Embargoed / >500 (-32002)" }
   };
 
   function renderArchSvg(slug) {
@@ -563,4 +650,89 @@
 
   const qs = new URLSearchParams(window.location.search);
   selectLab(qs.get("lab") || LABS[0].slug);
+
+  // Auto-detect Live Local Python Architecture Studio backend (tools/lab_ctl.py serve-catalog)
+  const studioOut = document.getElementById("live-studio-output");
+  const studioStatus = document.getElementById("live-studio-status");
+  const studioButtons = Array.from(document.querySelectorAll("#live-studio-actions button"));
+
+  async function callStudio(url, opts) {
+    studioOut.textContent = `Running ${opts && opts.method ? opts.method : "GET"} ${url} ...`;
+    try {
+      const resp = await fetch(url, opts);
+      const data = await resp.json();
+      return { ok: resp.ok, status: resp.status, data };
+    } catch (err) {
+      return { ok: false, status: 0, data: { error: String(err) } };
+    }
+  }
+
+  async function initLiveStudio() {
+    if (window.location.protocol === "file:") return;
+    try {
+      const resp = await fetch("/api/health", { cache: "no-store" });
+      if (!resp.ok) return;
+      const health = await resp.json();
+      if (health.status !== "ok") return;
+
+      const banner = document.getElementById("studio-banner");
+      banner.classList.add("live");
+      document.getElementById("banner-mode").textContent = "LIVE LOCAL PYTHON ARCHITECTURE STUDIO CONNECTED";
+      document.getElementById("banner-detail").textContent =
+        `${health.lab_count} AWS Data & AI labs · $0.00 AWS spend · real local Python execution, 12-rule Policy-as-Code & CloudFormation inspector`;
+      studioStatus.textContent =
+        "Connected to tools/lab_ctl.py live local Python backend ($0.00 AWS spend). Every button below runs real repo code.";
+      studioButtons.forEach((b) => { b.disabled = false; });
+      studioOut.textContent = JSON.stringify(health, null, 2);
+
+      document.getElementById("btn-live-validate").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/validate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ run_id: "StudioUi01" })
+        });
+        studioOut.textContent = JSON.stringify(res.data, null, 2);
+      };
+
+      document.getElementById("btn-live-audit").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/audit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}"
+        });
+        studioOut.textContent = JSON.stringify(res.data, null, 2);
+      };
+
+      document.getElementById("btn-live-plan").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/plan`);
+        studioOut.textContent = JSON.stringify(res.data, null, 2);
+      };
+
+      document.getElementById("btn-live-invoke").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/invoke`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "offline" })
+        });
+        studioOut.textContent = JSON.stringify(res.data, null, 2);
+      };
+
+      document.getElementById("btn-live-cfn").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/artifacts`);
+        studioOut.textContent = res.data.template_yaml || JSON.stringify(res.data, null, 2);
+      };
+
+      document.getElementById("btn-live-src").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/artifacts`);
+        const sources = res.data.sources || [];
+        studioOut.textContent = sources.length
+          ? sources.map((s) => `# === ${s.path} ===\n${s.content}`).join("\n\n")
+          : "No standalone src/*.py handler in this lab (CloudFormation/SQL/workflow lab).";
+      };
+    } catch (_err) {
+      // Remain cleanly in static offline simulator mode
+    }
+  }
+
+  initLiveStudio();
 })();

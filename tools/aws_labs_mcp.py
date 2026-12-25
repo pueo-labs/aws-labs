@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Zero-credential Model Context Protocol (MCP) server over stdio (JSON-RPC 2.0).
+
+Follows awslabs/mcp standards:
+- stdout is reserved exclusively for newline-delimited JSON-RPC 2.0 messages.
+- All logs route strictly to stderr.
+- Exposes live AWS Data & AI research, cfn-lint schema lookup, botocore wire
+  shape inspection, policy-as-code security/FinOps scanning, lab validation, and
+  scaffolding tools with $0.00 AWS spend.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+logging.basicConfig(
+    stream=sys.stderr,
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] aws-labs-mcp: %(message)s",
+)
+logger = logging.getLogger("aws-labs-mcp")
+
+SERVER_INFO = {
+    "name": "aws-labs-research-mcp",
+    "version": "1.0.0",
+}
+PROTOCOL_VERSION = "2024-11-05"
+
+TOOLS_SPEC: list[dict[str, Any]] = [
+    {
+        "name": "aws_cfn_schema_lookup",
+        "description": "Inspect exact CloudFormation resource schemas bundled in cfn-lint (zero AWS credentials). Supply resource_type (e.g. AWS::S3Vectors::Index) or search substring.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "resource_type": {"type": "string", "description": "Exact CloudFormation type name."},
+                "search": {"type": "string", "description": "Substring search across resource types."},
+                "region": {"type": "string", "default": "us-west-2"},
+            },
+        },
+    },
+    {
+        "name": "aws_boto3_operation_lookup",
+        "description": "Inspect exact botocore wire-level API input/output shapes for any AWS service operation (e.g. service='s3vectors', operation='QueryVectors').",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "service": {"type": "string", "description": "Boto3 client service name (e.g. s3vectors, dsql, bedrock-agentcore)."},
+                "operation": {"type": "string", "description": "Optional PascalCase operation name; omit to list operations."},
+            },
+            "required": ["service"],
+        },
+    },
+    {
+        "name": "aws_whats_new_data_ai",
+        "description": "Fetch and filter recent AWS What's New Data & AI announcements from the public RSS feed (zero AWS credentials).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "default": 15},
+                "offline_xml": {"type": "string", "description": "Optional local RSS XML fixture path for offline runs."},
+            },
+        },
+    },
+    {
+        "name": "aws_policy_and_cost_scan",
+        "description": "Run the 12-rule Policy-as-Code Security, IAM Least-Privilege, FinOps, and Template-to-Cost-Model coverage gate across one or all labs.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lab": {"type": "string", "description": "Optional lab slug; omit to scan all labs and modules."},
+            },
+        },
+    },
+    {
+        "name": "aws_lab_validate_offline",
+        "description": "Run a lab's zero-spend offline validation suite and return its structured JSON receipt.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lab": {"type": "string", "description": "Lab slug under labs/ (e.g. s3-vectors-rag)."},
+                "run_id": {"type": "string", "default": "McpVal01"},
+            },
+            "required": ["lab"],
+        },
+    },
+    {
+        "name": "aws_lab_list",
+        "description": "List all labs in pueo-labs/aws-labs with versions, industries, evidence tiers, and template SHA-256 digests.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+]
+
+
+def _run_py(script_rel: str, args: list[str]) -> dict[str, Any]:
+    proc = subprocess.run(
+        [sys.executable, str(REPO_ROOT / script_rel), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.stdout.strip().startswith(("{", "[")):
+        try:
+            return {"exit_code": proc.returncode, "data": json.loads(proc.stdout)}
+        except json.JSONDecodeError:
+            pass
+    return {"exit_code": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr}
+
+
+def _boto3_lookup(service: str, operation: str = "") -> dict[str, Any]:
+    import boto3
+
+    sess = boto3.Session()
+    avail = sess.get_available_services()
+    if service not in avail:
+        return {"error": f"Unknown botocore service '{service}'", "available_sample": [s for s in avail if service[:3] in s][:10]}
+    client = sess.client(service, region_name="us-west-2")
+    ops = sorted(client.meta.service_model.operation_names)
+    if not operation:
+        return {"service": service, "operation_count": len(ops), "operations": ops}
+    if operation not in ops:
+        matches = [o for o in ops if operation.lower() in o.lower()][:10]
+        return {"error": f"Operation '{operation}' not found on '{service}'", "similar": matches}
+    model = client.meta.service_model.operation_model(operation)
+    in_shape = model.input_shape
+    out_shape = model.output_shape
+    return {
+        "service": service,
+        "operation": operation,
+        "input_required": list(in_shape.required_members) if in_shape else [],
+        "input_members": {
+            k: {"type": v.type_name, "min": v.metadata.get("min"), "max": v.metadata.get("max")}
+            for k, v in (in_shape.members.items() if in_shape else [])
+        },
+        "output_members": {k: v.type_name for k, v in (out_shape.members.items() if out_shape else [])},
+    }
+
+
+def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if name == "aws_cfn_schema_lookup":
+        args = ["cfn-schema", "--region", str(arguments.get("region", "us-west-2"))]
+        if arguments.get("search"):
+            args.extend(["--search", str(arguments["search"])])
+        elif arguments.get("resource_type"):
+            args.append(str(arguments["resource_type"]))
+        return _run_py("tools/aws_research.py", args)
+
+    if name == "aws_boto3_operation_lookup":
+        return _boto3_lookup(str(arguments["service"]), str(arguments.get("operation", "")))
+
+    if name == "aws_whats_new_data_ai":
+        args = ["whats-new", "--topic", "data-ai", "--limit", str(int(arguments.get("limit", 15)))]
+        if arguments.get("offline_xml"):
+            args.extend(["--offline-xml", str(arguments["offline_xml"])])
+        return _run_py("tools/aws_research.py", args)
+
+    if name == "aws_policy_and_cost_scan":
+        args = ["--json"]
+        if arguments.get("lab"):
+            args.extend(["--lab", str(arguments["lab"])])
+        return _run_py("tools/policy_gate.py", args)
+
+    if name == "aws_lab_validate_offline":
+        slug = str(arguments["lab"])
+        run_id = str(arguments.get("run_id", "McpVal01"))
+        script = REPO_ROOT / "labs" / slug / "scripts" / "validate.py"
+        if not script.exists():
+            return {"error": f"Lab '{slug}' not found"}
+        return _run_py(f"labs/{slug}/scripts/validate.py", ["--run-id", run_id, "--offline"])
+
+    if name == "aws_lab_list":
+        return _run_py("tools/lab_ctl.py", ["list"])
+
+    return {"error": f"Unknown tool '{name}'"}
+
+
+def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
+    req_id = req.get("id")
+    method = req.get("method", "")
+    params = req.get("params") or {}
+
+    if method == "notifications/initialized":
+        return None
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": PROTOCOL_VERSION,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": SERVER_INFO,
+            },
+        }
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS_SPEC}}
+    if method == "tools/call":
+        tname = params.get("name", "")
+        targs = params.get("arguments") or {}
+        try:
+            payload = dispatch_tool(tname, targs)
+            is_err = "error" in payload or (isinstance(payload.get("exit_code"), int) and payload["exit_code"] != 0)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps(payload, indent=2)}],
+                    "isError": is_err,
+                },
+            }
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Tool execution failed for %s", tname)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": json.dumps({"error": str(exc)})}],
+                    "isError": True,
+                },
+            }
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def main() -> int:
+    logger.info("Starting %s over stdio", SERVER_INFO["name"])
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError as exc:
+            resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+            sys.stdout.write(json.dumps(resp) + "\n")
+            sys.stdout.flush()
+            continue
+        resp = handle_jsonrpc(req)
+        if resp is not None:
+            sys.stdout.write(json.dumps(resp) + "\n")
+            sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

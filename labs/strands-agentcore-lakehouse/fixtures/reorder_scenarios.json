@@ -1,0 +1,26 @@
+[
+  {
+    "event_id": "REORD-2026-001",
+    "sku": "SERVO-AX9-TITANIUM",
+    "warehouse": "US-WEST-A",
+    "warehouse_zone": "approved_zone",
+    "quantity": 120,
+    "expected_decision": "ALLOW"
+  },
+  {
+    "event_id": "REORD-2026-002",
+    "sku": "SERVO-AX9-TITANIUM",
+    "warehouse": "OFFSHORE-99",
+    "warehouse_zone": "embargoed_zone",
+    "quantity": 50,
+    "expected_decision": "DENY"
+  },
+  {
+    "event_id": "REORD-2026-003",
+    "sku": "SENSOR-THERM-44",
+    "warehouse": "EU-CENTRAL-B",
+    "warehouse_zone": "approved_zone",
+    "quantity": 1500,
+    "expected_decision": "DENY"
+  }
+]

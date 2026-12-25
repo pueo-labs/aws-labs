@@ -1,6 +1,9 @@
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib"]
 testpaths = ["tests", "labs"]
+filterwarnings = [
+  "ignore:Tried to parse AWS.*not supported by moto's CloudFormation implementation:UserWarning",
+]
 
 [tool.ruff]
 line-length = 120

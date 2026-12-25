@@ -1,0 +1,39 @@
+{
+  "slug": "strands-agentcore-lakehouse",
+  "title": "Strands Agent on AgentCore Runtime + S3 Tables PutRows: Supply Chain Lakehouse",
+  "version": "0.1.0",
+  "industry": "Enterprise Supply Chain & Manufacturing",
+  "aws_services": [
+    "Amazon Bedrock AgentCore Runtime (Python 3.13 managed code runtime)",
+    "Amazon Bedrock AgentCore Gateway + Cedar PolicyEngine (ENFORCE)",
+    "Amazon S3 Tables (Apache Iceberg + direct PutRows streaming ingestion)",
+    "AWS Lambda + Amazon CloudWatch Logs (7-day retention)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Atlas Synthetic Manufacturing / Cedar-Governed Strands Reorder Agent Streaming Directly into S3 Tables Iceberg",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.14,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-runtime.html",
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables.html",
+    "https://aws.amazon.com/bedrock/agentcore/pricing/",
+    "https://aws.amazon.com/s3/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated against real cfn-lint 1.64.0 schemas, botocore 1.45.8 Stubber wire contracts (bedrock-agentcore:InvokeAgentRuntime and s3tables:PutRows), and a local Cedar-guarded Strands tool loop; zero AWS spend incurred."
+  ]
+}

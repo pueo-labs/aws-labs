@@ -1,0 +1,363 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Atlas Synthetic Manufacturing - Strands-style supply chain agent hosted on
+  AWS::BedrockAgentCore::Runtime with Cedar-enforced AgentCore Gateway and
+  direct streaming into Amazon S3 Tables (Apache Iceberg PutRows).
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,20}$"
+    Description: Short run identifier for sandbox stack isolation.
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  RuntimeCodeBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRuntimeArtifactsAfter1Day
+            Status: Enabled
+            ExpirationInDays: 1
+
+  SupplyTableBucket:
+    Type: AWS::S3Tables::TableBucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableBucketName: !Sub "atlas-supply-${AWS::AccountId}-${RunId}"
+      EncryptionConfiguration:
+        SSEAlgorithm: AES256
+      UnreferencedFileRemoval:
+        Status: Enabled
+        UnreferencedDays: 1
+        NoncurrentDays: 1
+
+  SupplyNamespace:
+    Type: AWS::S3Tables::Namespace
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableBucketARN: !GetAtt SupplyTableBucket.TableBucketARN
+      Namespace: supply_chain
+
+  ReorderEventsTable:
+    Type: AWS::S3Tables::Table
+    Condition: IsSandboxConfirmed
+    DependsOn: SupplyNamespace
+    Properties:
+      TableBucketARN: !GetAtt SupplyTableBucket.TableBucketARN
+      Namespace: supply_chain
+      TableName: reorder_events
+      OpenTableFormat: ICEBERG
+      Compaction:
+        Status: enabled
+        TargetFileSizeMB: 64
+      SnapshotManagement:
+        Status: enabled
+        MaxSnapshotAgeHours: 24
+        MinSnapshotsToKeep: 1
+      IcebergMetadata:
+        IcebergSchema:
+          SchemaFieldList:
+            - Name: event_id
+              Type: string
+              Required: true
+            - Name: sku
+              Type: string
+              Required: true
+            - Name: warehouse_zone
+              Type: string
+              Required: true
+            - Name: quantity
+              Type: int
+              Required: true
+
+  SupplyToolLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/atlas-supply-tool-${RunId}"
+      RetentionInDays: !Ref LogRetentionDays
+
+  SupplyToolRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "atlas-supply-tool-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SupplyToolLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${SupplyToolLogGroup.Arn}:*"
+              - Effect: Allow
+                Action:
+                  - s3tables:GetTable
+                  - s3tables:PutRows
+                Resource: !GetAtt ReorderEventsTable.TableARN
+
+  SupplyToolFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: SupplyToolLogGroup
+    Properties:
+      FunctionName: !Sub "atlas-supply-tool-${RunId}"
+      Runtime: python3.12
+      Handler: supply_agent.lambda_handler
+      Role: !GetAtt SupplyToolRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          REORDER_TABLE_ARN: !GetAtt ReorderEventsTable.TableARN
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "placeholder_replaced_by_deploy_zip"}
+
+  SupplyToolPermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsSandboxConfirmed
+    Properties:
+      FunctionName: !Ref SupplyToolFunction
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  SupplyPolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "AtlasSupplyPolicy${RunId}"
+      Description: Cedar policy engine governing S3 Tables reorder streaming.
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "atlas-supply-gw-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: SupplyGatewayLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt SupplyToolFunction.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt SupplyPolicyEngine.PolicyEngineArn
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+
+  SupplyGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "atlas-supply-gw-${RunId}"
+      Description: MCP Gateway enforcing Cedar warehouse bounds before S3 Tables PutRows.
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+      PolicyEngineConfiguration:
+        Arn: !GetAtt SupplyPolicyEngine.PolicyEngineArn
+        Mode: ENFORCE
+
+  SupplyGatewayTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: IsSandboxConfirmed
+    DependsOn: SupplyToolPermission
+    Properties:
+      GatewayIdentifier: !GetAtt SupplyGateway.GatewayIdentifier
+      Name: AtlasSupplyTools
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt SupplyToolFunction.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: stream_reorder_event
+                  Description: Stream an approved manufacturing reorder row into S3 Tables via PutRows.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      sku:
+                        Type: string
+                      warehouse_zone:
+                        Type: string
+                      quantity:
+                        Type: integer
+                    Required: [sku, warehouse_zone, quantity]
+
+  PermitApprovedReorderPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: SupplyGatewayTarget
+    Properties:
+      Name: !Sub "PermitReorder${RunId}"
+      PolicyEngineId: !GetAtt SupplyPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action == AgentCore::Action::"AtlasSupplyTools___stream_reorder_event",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.warehouse_zone == "approved_zone" &&
+                context.input.quantity >= 1 &&
+                context.input.quantity <= 500
+              };
+            - GatewayArn: !GetAtt SupplyGateway.GatewayArn
+
+  ForbidUnapprovedReorderPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: SupplyGatewayTarget
+    Properties:
+      Name: !Sub "ForbidReorder${RunId}"
+      PolicyEngineId: !GetAtt SupplyPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              forbid(
+                principal,
+                action == AgentCore::Action::"AtlasSupplyTools___stream_reorder_event",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.warehouse_zone != "approved_zone" ||
+                context.input.quantity > 500 ||
+                context.input.quantity < 1
+              };
+            - GatewayArn: !GetAtt SupplyGateway.GatewayArn
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "atlas-strands-rt-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: StrandsRuntimeLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub "${RuntimeCodeBucket.Arn}/agent/*"
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                  - bedrock-agentcore:GetGateway
+                Resource:
+                  - !GetAtt SupplyGateway.GatewayArn
+                  - !Sub "${SupplyGateway.GatewayArn}/*"
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0"
+
+  SupplyChainRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - PermitApprovedReorderPolicy
+      - ForbidUnapprovedReorderPolicy
+    Properties:
+      AgentRuntimeName: !Sub "AtlasSupplyStrands${RunId}"
+      Description: Python 3.13 Strands-pattern supply chain agent backed by S3 Tables PutRows.
+      RoleArn: !GetAtt RuntimeRole.Arn
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300
+        MaxLifetime: 900
+      EnvironmentVariables:
+        GATEWAY_ARN: !GetAtt SupplyGateway.GatewayArn
+        REORDER_TABLE_ARN: !GetAtt ReorderEventsTable.TableARN
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Runtime: PYTHON_3_13
+          EntryPoint:
+            - supply_agent.py
+          Code:
+            S3:
+              Bucket: !Ref RuntimeCodeBucket
+              Prefix: agent/supply_agent.zip
+
+Outputs:
+  AgentRuntimeArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt SupplyChainRuntime.AgentRuntimeArn
+  GatewayArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt SupplyGateway.GatewayArn
+  ReorderTableArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ReorderEventsTable.TableARN
+  SupplyToolFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref SupplyToolFunction

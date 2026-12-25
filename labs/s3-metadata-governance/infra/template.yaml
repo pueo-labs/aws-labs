@@ -1,0 +1,188 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sentinel Synthetic Financial Vault - Amazon S3 Metadata V2 (Live Journal and
+  Inventory Tables) + Athena 100 MB cutoff WorkGroup + Lambda PII compliance auditor.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[a-zA-Z0-9]{4,24}$"
+    Description: Unique short run identifier for isolated sandbox resources.
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+    Description: Explicit sandbox approval gate required before provisioning.
+  BucketSuffix:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,16}$"
+    Default: "demo01"
+    Description: Lowercase suffix for globally unique S3 bucket names.
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7]
+    Description: CloudWatch Logs retention cap (<= 7 days frugal default).
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  VaultDataBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      BucketName: !Sub "sentinel-vault-${BucketSuffix}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireSandboxObjectsAfter1Day
+            Status: Enabled
+            ExpirationInDays: 1
+      MetadataConfiguration:
+        Destination:
+          TableBucketType: aws
+        JournalTableConfiguration:
+          RecordExpiration:
+            Expiration: ENABLED
+            Days: 7
+        InventoryTableConfiguration:
+          ConfigurationState: ENABLED
+
+  AthenaResultsBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      BucketName: !Sub "sentinel-athena-out-${BucketSuffix}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireAthenaResultsAfter1Day
+            Status: Enabled
+            ExpirationInDays: 1
+
+  ComplianceAthenaWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "sentinel-meta-wg-${RunId}"
+      Description: Frugal Athena WorkGroup with 100 MB per-query scan cutoff for S3 Metadata V2 audits.
+      RecursiveDeleteOption: true
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        BytesScannedCutoffPerQuery: 104857600
+        PublishCloudWatchMetricsEnabled: false
+        ResultConfiguration:
+          OutputLocation: !Sub "s3://${AthenaResultsBucket}/results/"
+
+  PiiDriftNamedQuery:
+    Type: AWS::Athena::NamedQuery
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "sentinel-pii-drift-${RunId}"
+      Database: default
+      WorkGroup: !Ref ComplianceAthenaWorkGroup
+      Description: Partition-pruned S3 Metadata V2 journal query detecting non-compliant PII objects.
+      QueryString: >-
+        SELECT key, record_type, encryption_status, user_metadata
+        FROM aws_s3_metadata.journal
+        WHERE record_timestamp >= current_timestamp - interval '1' day
+          AND record_type = 'CREATE'
+          AND (encryption_status <> 'SSE-KMS' OR user_metadata['retention_class'] IS NULL)
+        LIMIT 100
+
+  AuditorFunctionRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "sentinel-meta-auditor-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SentinelMetadataAuditLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${AuditorLogGroup.Arn}:*"
+              - Effect: Allow
+                Action:
+                  - s3:GetBucketMetadataConfiguration
+                Resource: !GetAtt VaultDataBucket.Arn
+              - Effect: Allow
+                Action:
+                  - athena:StartQueryExecution
+                  - athena:GetQueryExecution
+                  - athena:GetQueryResults
+                Resource: !Sub "arn:${AWS::Partition}:athena:${AWS::Region}:${AWS::AccountId}:workgroup/sentinel-meta-wg-${RunId}"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:GetBucketLocation
+                Resource:
+                  - !GetAtt AthenaResultsBucket.Arn
+                  - !Sub "${AthenaResultsBucket.Arn}/*"
+
+  AuditorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/sentinel-meta-auditor-${RunId}"
+      RetentionInDays: !Ref LogRetentionDays
+
+  AuditorFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: AuditorLogGroup
+    Properties:
+      FunctionName: !Sub "sentinel-meta-auditor-${RunId}"
+      Runtime: python3.12
+      Handler: metadata_auditor.lambda_handler
+      Role: !GetAtt AuditorFunctionRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          VAULT_BUCKET: !Ref VaultDataBucket
+          ATHENA_WORKGROUP: !Ref ComplianceAthenaWorkGroup
+          BYTES_CUTOFF: "104857600"
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "placeholder_replaced_by_deploy_zip"}
+
+Outputs:
+  VaultBucketName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref VaultDataBucket
+  AthenaWorkGroupName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref ComplianceAthenaWorkGroup
+  AuditorFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref AuditorFunction

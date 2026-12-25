@@ -1,0 +1,52 @@
+name: Weekly AWS Data & AI Radar (Zero AWS Spend)
+
+on:
+  schedule:
+    - cron: "0 14 * * 1" # Every Monday at 14:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  radar-scan:
+    name: Pull Live AWS Data & AI Launches & Schema Inventory
+    runs-on: ubuntu-latest
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install cfn-lint for latest CloudFormation schema inspection
+        run: pip install --upgrade cfn-lint PyYAML
+
+      - name: Fetch live AWS What's New Data & AI launches (public RSS, $0 AWS spend)
+        run: |
+          mkdir -p radar_artifacts
+          python tools/aws_research.py whats-new --topic data-ai --limit 30 > radar_artifacts/whats-new-data-ai.json
+          python tools/aws_research.py cfn-schema --search AWS::Bedrock > radar_artifacts/cfn-bedrock.json
+          python tools/aws_research.py cfn-schema --search AWS::S3 > radar_artifacts/cfn-s3.json
+          python tools/aws_research.py cfn-schema --search AWS::DSQL > radar_artifacts/cfn-dsql.json
+          python -c '
+          import json
+          wn = json.load(open("radar_artifacts/whats-new-data-ai.json"))
+          lines = [f"# Weekly AWS Data & AI Radar ({wn[\"fetched_at\"][:10]})", "", f"Matched **{wn[\"count\"]}** recent Data & AI launches:", ""]
+          for item in wn["items"]:
+              kws = ", ".join(item["matched_keywords"])
+              lines.append(f"- **{item[\"pub_date\"]}** - [{item[\"title\"]}]({item[\"link\"]}) (`{kws}`)")
+          open("radar_artifacts/RADAR_SUMMARY.md", "w").write("\n".join(lines) + "\n")
+          '
+          cat radar_artifacts/RADAR_SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload radar report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aws-data-ai-radar
+          path: radar_artifacts/
+          retention-days: 30

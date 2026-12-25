@@ -2,7 +2,7 @@
 
 A frugal, versioned Infrastructure-as-Code (IaC) research library for the **latest AWS Data and AI services**, paired with repo-local **Agent Skills & Plugins** to continuously track new AWS launches, verify exact CloudFormation schemas offline, audit list-price cards, and enforce zero-orphan teardown.
 
-**Current footprint (`2026-12-24`):** **12 reference labs** (1 live-verified baseline hardened to `v0.4.0` + 11 offline-validated latest-service prototypes), **5 Agent Skills** (`.agents/skills/` + Claude Code & Antigravity plugin bundles + official AWS MCP server definitions), **100% offline CI with zero AWS credentials**, and **$0.00 AWS spend** for local exploration and testing.
+**Current footprint (`2026-12-24`):** **14 reference labs** (1 live-verified baseline hardened to `v0.4.0` + 13 offline-validated latest-service prototypes), **3 reusable CloudFormation modules**, **12-rule Policy-as-Code & Template-to-Cost-Model gate** (`policies/aws_labs.guard`, `pricing/us-west-2.json`, `tools/policy_gate.py`), a **zero-credential stdio MCP server** (`tools/aws_labs_mcp.py`), **5 Agent Skills** (`.agents/skills/` + Claude Code & Antigravity plugin bundles), a **Live Local Python Architecture Studio** (`make serve-catalog`), **weekly automated AWS Data & AI Radar** (`.github/workflows/aws-radar.yml`), **100% offline CI with zero AWS credentials**, and **$0.00 AWS spend** for local exploration and testing.
 
 ## Experimental prototype & disclaimer
 
@@ -11,7 +11,7 @@ A frugal, versioned Infrastructure-as-Code (IaC) research library for the **late
 - **Zero-AWS-spend offline default:** Every lab runs unit tests, strict `cfn-lint --parameters` checks, domain logic simulations, and negative controls completely locally with **$0.00 AWS spend**. Live sandbox applies require explicit `--sandbox-confirm yes-sandbox` and a 12-digit `--allowed-account-id`, use pay-per-use serverless defaults, and include verified teardown where any unknown or skipped check is never clean.
 - **No AWS affiliation:** Not affiliated with, sponsored by, or endorsed by Amazon Web Services.
 
-## Lab Library (12 AWS Data & AI Prototypes)
+## Lab Library (14 AWS Data & AI Prototypes)
 
 | # | Lab | Industry Scenario | Latest AWS Services (CloudFormation) | Evidence Tier | Est. Single Run / Idle* |
 | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,8 @@ A frugal, versioned Infrastructure-as-Code (IaC) research library for the **late
 | 10 | [lambda-durable-agent](labs/lambda-durable-agent/README.md) | Biotech & Pharma Regulatory Ops | `AWS::Lambda::Function` (`DurableConfig` checkpoint-and-replay), Bedrock Nova Lite, DynamoDB On-Demand | Offline validated (`2026-12-24`) | ~$0.004 / $0.00 |
 | 11 | [agentcore-code-interpreter](labs/agentcore-code-interpreter/README.md) | Retail Merchandising & Forecasting | `AWS::BedrockAgentCore::CodeInterpreterCustom` (`SANDBOX`), `Evaluator` (`CodeBased` Lambda rubric) | Offline validated (`2026-12-24`) | ~$0.015 / $0.00 |
 | 12 | [clean-rooms-privacy-analytics](labs/clean-rooms-privacy-analytics/README.md) | Retail Media & Healthcare Cohorts | `AWS::CleanRooms::Collaboration`, `Membership`, `ConfiguredTable`, `PrivacyBudgetTemplate` (`DIFFERENTIAL_PRIVACY`) | Offline validated (`2026-12-24`) | ~$0.041 / $0.00 |
+| 13 | [s3-metadata-governance](labs/s3-metadata-governance/README.md) | Cybersecurity & Financial Data Governance | `AWS::S3::Bucket` (`MetadataConfiguration` V2 Journal + Inventory), Athena 100 MB cutoff, Lambda auditor | Offline validated (`2026-12-24`) | ~$0.006 / $0.00 |
+| 14 | [strands-agentcore-lakehouse](labs/strands-agentcore-lakehouse/README.md) | Enterprise Supply Chain & Manufacturing | `AWS::BedrockAgentCore::Runtime` (Python 3.13), Gateway Cedar `ENFORCE`, `AWS::S3Tables::Table` (`PutRows`) | Offline validated (`2026-12-24`) | ~$0.0145 / $0.00 |
 
 *\*All price figures are unmeasured list-price estimates dated `2026-12-24` before any free tier or promotional credits. Never guaranteed.*
 
@@ -40,25 +42,28 @@ See [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) and [AGENTS.md](AGENTS.md) fo
 | --- | --- | --- |
 | 5 Modular Agent Skills | `.agents/skills/` | `aws-whats-new-radar`, `aws-cfn-schema-architect`, `aws-frugal-pricing-auditor`, `aws-lab-scaffolder`, `aws-teardown-verifier` |
 | Plugin Bundles | `.claude-plugin/`, `.agents/plugins/` | Drop-in plugin/marketplace packaging for Claude Code and Antigravity |
-| AWS MCP Template | `.mcp.json` | Connects official AWS Knowledge MCP (`knowledge-mcp.global.api.aws`), AWS Pricing MCP, and AWS IaC MCP |
-| Deterministic Research CLI | `tools/aws_research.py` | `whats-new`, `cfn-schema`, `pricing-fetch`, `lab-audit --strict`, `pricing-audit` |
+| Local Stdio MCP Server | `tools/aws_labs_mcp.py`, `.mcp.json` | Runnable JSON-RPC 2.0 MCP server (`aws-labs-local`) + official AWS Knowledge, Pricing & IaC MCP configs |
+| Policy-as-Code & Cost Gate | `tools/policy_gate.py`, `policies/aws_labs.guard`, `pricing/us-west-2.json` | 12-rule IAM, security, FinOps, and template-to-cost-model resource coverage verification |
+| Deterministic Research CLI | `tools/aws_research.py` | `whats-new`, `cfn-schema`, `pricing-fetch`, `lab-audit --strict`, `pricing-audit`, `generate-matrix`, `scaffold` |
+| Weekly AWS Radar Workflow | `.github/workflows/aws-radar.yml` | Scheduled Monday UTC GitHub Actions workflow pulling live AWS What's New Data & AI RSS & CFN schema snapshots |
 
 ## Quickstart (Zero AWS Account Required)
 
 ```bash
 make setup          # Create .venv and install offline tools (cfn-lint, cedarpy, moto, boto3, pytest, ruff)
-make test           # Run full offline suite (130+ tests: unit, Cedar proofs, Stubber wire contracts, moto CFN)
-make audit          # Run Cedar proof, strict lab-audit, pricing-audit, and ruff across all 12 labs
-make validate-all   # Run --offline validation across all 12 labs via tools/lab_ctl.py
+make test           # Run full offline suite (155+ tests: unit, Cedar, Stubber, moto CFN, MCP, policy gate, Studio API)
+make audit          # Run Cedar proof, 12-rule policy_gate, strict lab-audit, pricing-audit, and ruff across all 14 labs
+make validate-all   # Run --offline validation across all 14 labs via tools/lab_ctl.py
 make radar          # Pull live public AWS What's New Data & AI RSS feed (zero AWS credentials)
-make serve-catalog  # Launch interactive 12-lab workbench at http://127.0.0.1:8787/catalog/workbench.html
+make serve-catalog  # Launch Live Local Python Architecture Studio at http://127.0.0.1:8787/catalog/workbench.html
+make mcp            # Start zero-credential stdio JSON-RPC 2.0 MCP server (tools/aws_labs_mcp.py)
 
 # Inspect any CloudFormation schema locally or scaffold a new frugal lab
-.venv/bin/python tools/aws_research.py cfn-schema AWS::S3Vectors::Index
+.venv/bin/python tools/aws_research.py cfn-schema AWS::BedrockAgentCore::Runtime
 .venv/bin/python tools/aws_research.py scaffold s3-metadata-audit --title "S3 Metadata Audit" --industry "Media"
 ```
 
-Open [catalog/index.html](catalog/index.html) or [catalog/workbench.html](catalog/workbench.html) locally in any browser (or run `make serve-catalog`) for the interactive zero-spend 12-lab workbench with inline SVG architecture diagrams, editable positive/negative controls, real CloudFormation & `boto3` wire summaries, and adjustable cost cards. See [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) (auto-generated from manifests and template SHA-256 digests), [docs/AWS_RADAR.md](docs/AWS_RADAR.md) (live Dec 2026 AWS Data & AI launch radar), and [modules/README.md](modules/README.md) (3 extracted reusable CloudFormation modules).
+Open [catalog/index.html](catalog/index.html) or [catalog/workbench.html](catalog/workbench.html) locally in any browser (or run `make serve-catalog` to connect the **Live Local Python Architecture Studio** backend) for the interactive zero-spend 14-lab studio with inline SVG architecture diagrams, live subprocess execution of `validate.py`, `policy_gate.py`, `plan.py`, and real Python handlers, real CloudFormation YAML & source inspection, and adjustable cost cards. See [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) (auto-generated from manifests and template SHA-256 digests), [docs/AWS_RADAR.md](docs/AWS_RADAR.md) (live Dec 2026 AWS Data & AI launch radar), and [modules/README.md](modules/README.md) (3 extracted reusable CloudFormation modules).
 
 ## Repository Layout
 

@@ -40,14 +40,17 @@ jobs:
           test -z "${AWS_SECRET_ACCESS_KEY:-}"
           test -z "${AWS_SESSION_TOKEN:-}"
 
-      - name: Run full pytest suite (12 labs, modules, Stubber wire contracts, moto CFN)
+      - name: Run full pytest suite (14 labs, modules, MCP, policy gate, Studio API, Stubber, moto CFN)
         run: pytest -v
 
       - name: Run Cedar policy equivalence & boundary proof
         run: python labs/agentcore-member-services/scripts/prove_policy.py
 
-      - name: Run offline validation across all 12 labs via unified control plane
+      - name: Run offline validation across all 14 labs via unified control plane
         run: python tools/lab_ctl.py validate-all --run-id CiRun01
+
+      - name: Run 12-rule Policy-as-Code security, FinOps & template-to-cost-model gate
+        run: python tools/policy_gate.py --strict
 
       - name: Run strict lab audit (manifest, cfn-lint, frugal defaults, hygiene)
         run: python tools/aws_research.py lab-audit --strict

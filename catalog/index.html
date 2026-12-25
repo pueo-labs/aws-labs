@@ -85,15 +85,15 @@
 </head>
 <body>
   <main>
-    <div class="banner">Simulated offline catalog · 12 AWS Data &amp; AI labs · $0.00 AWS spend · zero external requests</div>
+    <div class="banner">Simulated offline catalog · 14 AWS Data &amp; AI labs · $0.00 AWS spend · run make serve-catalog for Live Local Python Studio</div>
     <h1>AWS Labs: Latest Data &amp; AI IaC Library</h1>
-    <p>Frugal, schema-verified CloudFormation prototypes across realistic fictional industries. Every lab supports local offline validation, dated list-price estimation, explicit sandbox approval guards, and verified teardown.</p>
+    <p>Frugal, schema-verified CloudFormation prototypes across realistic fictional industries. Every lab supports local offline validation, 12-rule Policy-as-Code &amp; cost-model coverage gates, dated list-price estimation, explicit sandbox approval guards, and verified teardown.</p>
 
     <div class="filters" role="group" aria-label="Filter labs by category">
-      <button type="button" class="active" data-cat="all">All (12)</button>
-      <button type="button" data-cat="agentic">Agentic AI (4)</button>
+      <button type="button" class="active" data-cat="all">All (14)</button>
+      <button type="button" data-cat="agentic">Agentic AI (5)</button>
       <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (4)</button>
-      <button type="button" data-cat="data">AI-Native Storage &amp; Data (4)</button>
+      <button type="button" data-cat="data">AI-Native Storage &amp; Data (5)</button>
     </div>
 
     <div class="grid" id="lab-grid"></div>
@@ -224,6 +224,26 @@
           services: "Clean Rooms Collaboration, Membership, ConfiguredTable, DP Budget",
           cost: "~$0.041/run · $0.00/day idle",
           readme: "../labs/clean-rooms-privacy-analytics/README.md"
+        },
+        {
+          slug: "s3-metadata-governance",
+          title: "Amazon S3 Metadata V2 & Athena: Live Journal PII Governance",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Cybersecurity & Financial Data Governance",
+          services: "S3 Metadata V2 (Journal + Inventory Tables), Athena 100 MB Cutoff, Lambda",
+          cost: "~$0.006/run · $0.00/day idle",
+          readme: "../labs/s3-metadata-governance/README.md"
+        },
+        {
+          slug: "strands-agentcore-lakehouse",
+          title: "Strands Agent on AgentCore Runtime + S3 Tables PutRows",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Enterprise Supply Chain & Manufacturing",
+          services: "AgentCore Runtime (Python 3.13), Gateway Cedar ENFORCE, S3 Tables PutRows",
+          cost: "~$0.0145/run · $0.00/day idle",
+          readme: "../labs/strands-agentcore-lakehouse/README.md"
         }
       ];
 

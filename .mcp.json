@@ -1,5 +1,10 @@
 {
   "mcpServers": {
+    "aws-labs-local": {
+      "command": "python3",
+      "args": ["tools/aws_labs_mcp.py"],
+      "description": "Repo-local zero-credential MCP server for cfn-lint schema lookup, botocore wire inspection, policy/FinOps scanning, live AWS What's New radar, and lab validation."
+    },
     "aws-knowledge-mcp-server": {
       "type": "http",
       "url": "https://knowledge-mcp.global.api.aws",

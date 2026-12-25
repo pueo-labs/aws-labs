@@ -1,0 +1,48 @@
+[
+  {
+    "key": "ledger/2026/12/24/customer-kyc-001.parquet",
+    "record_type": "CREATE",
+    "record_timestamp": "2026-12-24T10:12:00Z",
+    "size_bytes": 4200000,
+    "encryption_status": "SSE-KMS",
+    "kms_key_arn": "arn:aws:kms:us-west-2:111122223333:key/synth-vault-key",
+    "user_metadata": {
+      "classification": "restricted_pii",
+      "retention_class": "7yr_finra"
+    }
+  },
+  {
+    "key": "ledger/2026/12/24/customer-kyc-002-misconfigured.parquet",
+    "record_type": "CREATE",
+    "record_timestamp": "2026-12-24T10:14:30Z",
+    "size_bytes": 3800000,
+    "encryption_status": "SSE-S3",
+    "kms_key_arn": "",
+    "user_metadata": {
+      "classification": "restricted_pii"
+    }
+  },
+  {
+    "key": "exports/2026/12/24/public-market-rates.json",
+    "record_type": "CREATE",
+    "record_timestamp": "2026-12-24T10:20:00Z",
+    "size_bytes": 620000,
+    "encryption_status": "SSE-S3",
+    "kms_key_arn": "",
+    "user_metadata": {
+      "classification": "public_reference",
+      "retention_class": "30d_cache"
+    }
+  },
+  {
+    "key": "ledger/2026/12/24/wire-audit-untagged.csv",
+    "record_type": "UPDATE_METADATA",
+    "record_timestamp": "2026-12-24T10:25:15Z",
+    "size_bytes": 1950000,
+    "encryption_status": "SSE-KMS",
+    "kms_key_arn": "arn:aws:kms:us-west-2:111122223333:key/synth-vault-key",
+    "user_metadata": {
+      "classification": "restricted_pii"
+    }
+  }
+]

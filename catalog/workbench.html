@@ -7,9 +7,9 @@
   <link rel="stylesheet" href="./workbench.css" />
 </head>
 <body>
-  <header class="banner" role="banner">
-    <strong>SIMULATED OFFLINE WORKBENCH</strong>
-    <span>All 12 AWS Data &amp; AI labs · $0.00 AWS spend · zero network requests · wire-verified against botocore 1.45.8 &amp; cfn-lint 1.64.0</span>
+  <header class="banner" id="studio-banner" role="banner">
+    <strong id="banner-mode">SIMULATED OFFLINE WORKBENCH</strong>
+    <span id="banner-detail">All AWS Data &amp; AI labs · $0.00 AWS spend · wire-verified against botocore 1.45.8 &amp; cfn-lint 1.64.0 · run <code>make serve-catalog</code> for Live Local Python Engine</span>
   </header>
 
   <div class="layout">
@@ -66,6 +66,22 @@
           <pre id="price-output" class="console small"></pre>
         </section>
       </div>
+
+      <section class="card" id="live-studio-card">
+        <h3>5. Live Local Python Architecture Studio ($0.00 AWS Spend)</h3>
+        <p class="muted small-note" id="live-studio-status">
+          Static file:// preview mode. Start <code>make serve-catalog</code> to execute real <code>validate.py</code>, 12-rule <code>policy_gate.py</code>, <code>plan.py</code>, and real Python handlers directly from this browser.
+        </p>
+        <div class="sim-actions" id="live-studio-actions">
+          <button type="button" class="primary" id="btn-live-validate" disabled>Run Real validate.py --offline</button>
+          <button type="button" id="btn-live-audit" disabled>Run 12-Rule Policy &amp; Cost Gate</button>
+          <button type="button" id="btn-live-plan" disabled>Run Real plan.py</button>
+          <button type="button" id="btn-live-invoke" disabled>Invoke Real Python Handler</button>
+          <button type="button" id="btn-live-cfn" disabled>Inspect CloudFormation YAML</button>
+          <button type="button" id="btn-live-src" disabled>Inspect Python Handler Source</button>
+        </div>
+        <pre id="live-studio-output" class="console small">Waiting for local studio backend (/api/health)...</pre>
+      </section>
     </main>
   </div>
 

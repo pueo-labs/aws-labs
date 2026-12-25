@@ -1,0 +1,245 @@
+{
+  "schema_version": "1.0.0",
+  "region": "us-west-2",
+  "snapshot_date": "2026-12-24",
+  "currency": "USD",
+  "pricing_basis": "Public on-demand AWS list prices; $0.00 AWS spend in offline CI; no free-tier or promotional credits assumed.",
+  "resource_cost_catalog": {
+    "AWS::ApiGatewayV2::Api": {
+      "billable": true,
+      "service": "Amazon API Gateway HTTP API",
+      "unit": "1M requests",
+      "list_price_usd": 1.0,
+      "pricing_url": "https://aws.amazon.com/api-gateway/pricing/",
+      "accepted_plan_keys": ["api_gateway_http_api", "api_gateway"]
+    },
+    "AWS::Athena::WorkGroup": {
+      "billable": true,
+      "service": "Amazon Athena",
+      "unit": "TB scanned (10 MB minimum per query)",
+      "list_price_usd": 5.0,
+      "pricing_url": "https://aws.amazon.com/athena/pricing/",
+      "accepted_plan_keys": ["athena_pruned_queries", "athena_metadata_audit_queries", "athena"]
+    },
+    "AWS::Bedrock::AutomatedReasoningPolicy": {
+      "billable": true,
+      "service": "Amazon Bedrock Guardrails Automated Reasoning",
+      "unit": "1,000 text units",
+      "list_price_usd": 0.17,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_automated_reasoning_checks", "automated_reasoning"]
+    },
+    "AWS::Bedrock::DataAutomationProject": {
+      "billable": true,
+      "service": "Amazon Bedrock Data Automation",
+      "unit": "document page (custom output)",
+      "list_price_usd": 0.04,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_data_automation_custom_page", "bedrock_data_automation"]
+    },
+    "AWS::Bedrock::Flow": {
+      "billable": true,
+      "service": "Amazon Bedrock Flows",
+      "unit": "1,000 node transitions",
+      "list_price_usd": 0.035,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_flows_transitions", "bedrock_flows"]
+    },
+    "AWS::Bedrock::Guardrail": {
+      "billable": true,
+      "service": "Amazon Bedrock Guardrails",
+      "unit": "1,000 text units",
+      "list_price_usd": 0.15,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_guardrail_and_lambda", "bedrock_automated_reasoning_checks", "bedrock_guardrail"]
+    },
+    "AWS::Bedrock::IntelligentPromptRouter": {
+      "billable": true,
+      "service": "Amazon Bedrock Intelligent Prompt Routing",
+      "unit": "routed model tokens (Nova Lite / Pro)",
+      "list_price_usd": 0.0008,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_routed_nova_inference", "bedrock_routed"]
+    },
+    "AWS::BedrockAgentCore::CodeInterpreterCustom": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Code Interpreter",
+      "unit": "vCPU-hour active execution",
+      "list_price_usd": 0.0895,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_code_interpreter_session", "code_interpreter"]
+    },
+    "AWS::BedrockAgentCore::Evaluator": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Evaluations",
+      "unit": "code-based evaluator invocation",
+      "list_price_usd": 0.001,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_code_based_evaluator_lambda", "agentcore_evaluator"]
+    },
+    "AWS::BedrockAgentCore::Gateway": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Gateway",
+      "unit": "1,000 tool invocations",
+      "list_price_usd": 0.005,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_gateway"]
+    },
+    "AWS::BedrockAgentCore::Harness": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Harness / Runtime",
+      "unit": "vCPU-hour active execution",
+      "list_price_usd": 0.0895,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_runtime_microvm", "agentcore_runtime"]
+    },
+    "AWS::BedrockAgentCore::Policy": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Policy",
+      "unit": "1,000 Cedar evaluations",
+      "list_price_usd": 0.025,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_policy"]
+    },
+    "AWS::BedrockAgentCore::Runtime": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Runtime",
+      "unit": "vCPU-hour active execution + GB-hour memory",
+      "list_price_usd": 0.0895,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_runtime_microvm", "agentcore_runtime"]
+    },
+    "AWS::CleanRooms::Collaboration": {
+      "billable": true,
+      "service": "AWS Clean Rooms",
+      "unit": "CRPU-hour (minimum 60s per query)",
+      "list_price_usd": 0.06,
+      "pricing_url": "https://aws.amazon.com/clean-rooms/pricing/",
+      "accepted_plan_keys": ["clean_rooms_crpu_queries", "clean_rooms"]
+    },
+    "AWS::Cognito::UserPool": {
+      "billable": true,
+      "service": "Amazon Cognito User Pools (LITE tier)",
+      "unit": "MAU beyond threshold (LITE)",
+      "list_price_usd": 0.0055,
+      "pricing_url": "https://aws.amazon.com/cognito/pricing/",
+      "accepted_plan_keys": ["cognito_user_pool_lite", "cognito"]
+    },
+    "AWS::DSQL::Cluster": {
+      "billable": true,
+      "service": "Amazon Aurora DSQL",
+      "unit": "1M DPU",
+      "list_price_usd": 8.0,
+      "pricing_url": "https://aws.amazon.com/rds/aurora/dsql/pricing/",
+      "accepted_plan_keys": ["aurora_dsql_dpu", "dsql"]
+    },
+    "AWS::DynamoDB::Table": {
+      "billable": true,
+      "service": "Amazon DynamoDB On-Demand",
+      "unit": "1M write request units",
+      "list_price_usd": 0.625,
+      "pricing_url": "https://aws.amazon.com/dynamodb/pricing/on-demand/",
+      "accepted_plan_keys": ["dynamodb_on_demand", "dynamodb_on_demand_and_logs", "lambda_s3_dynamodb", "dynamodb"]
+    },
+    "AWS::Glue::Table": {
+      "billable": true,
+      "service": "AWS Glue Data Catalog",
+      "unit": "100k objects/month",
+      "list_price_usd": 1.0,
+      "pricing_url": "https://aws.amazon.com/glue/pricing/",
+      "accepted_plan_keys": ["glue_and_s3_1day", "glue"]
+    },
+    "AWS::Lambda::Function": {
+      "billable": true,
+      "service": "AWS Lambda",
+      "unit": "1M requests + GB-second",
+      "list_price_usd": 0.2,
+      "pricing_url": "https://aws.amazon.com/lambda/pricing/",
+      "accepted_plan_keys": [
+        "lambda_and_logs",
+        "lambda_s3_dynamodb",
+        "bedrock_guardrail_and_lambda",
+        "lambda_durable_execution_and_checkpoints",
+        "agentcore_code_based_evaluator_lambda",
+        "lambda"
+      ]
+    },
+    "AWS::S3::Bucket": {
+      "billable": true,
+      "service": "Amazon S3 Standard",
+      "unit": "GB-month + 1,000 PUT requests",
+      "list_price_usd": 0.023,
+      "pricing_url": "https://aws.amazon.com/s3/pricing/",
+      "accepted_plan_keys": [
+        "lambda_s3_dynamodb",
+        "glue_and_s3_1day",
+        "athena_pruned_queries",
+        "s3_tables_requests_and_compaction",
+        "s3_metadata_journal_and_inventory",
+        "s3_storage"
+      ]
+    },
+    "AWS::S3Tables::Table": {
+      "billable": true,
+      "service": "Amazon S3 Tables (Apache Iceberg)",
+      "unit": "GB-month + compaction + PutRows",
+      "list_price_usd": 0.0265,
+      "pricing_url": "https://aws.amazon.com/s3/pricing/",
+      "accepted_plan_keys": [
+        "s3_tables_requests_and_compaction",
+        "s3_tables_putrows_and_queries",
+        "s3_metadata_journal_and_inventory",
+        "s3_tables"
+      ]
+    },
+    "AWS::S3Vectors::Index": {
+      "billable": true,
+      "service": "Amazon S3 Vectors",
+      "unit": "GB ingested + 1M vector queries",
+      "list_price_usd": 0.2,
+      "pricing_url": "https://aws.amazon.com/s3/pricing/",
+      "accepted_plan_keys": ["s3_vectors_put_and_query", "s3_vectors"]
+    }
+  },
+  "control_plane_zero_cost_types": [
+    "AWS::ApiGatewayV2::Authorizer",
+    "AWS::ApiGatewayV2::Integration",
+    "AWS::ApiGatewayV2::Route",
+    "AWS::ApiGatewayV2::Stage",
+    "AWS::Athena::NamedQuery",
+    "AWS::Bedrock::ApplicationInferenceProfile",
+    "AWS::Bedrock::AutomatedReasoningPolicyVersion",
+    "AWS::Bedrock::Blueprint",
+    "AWS::Bedrock::FlowAlias",
+    "AWS::Bedrock::FlowVersion",
+    "AWS::Bedrock::GuardrailVersion",
+    "AWS::Bedrock::Prompt",
+    "AWS::Bedrock::PromptVersion",
+    "AWS::BedrockAgentCore::GatewayTarget",
+    "AWS::BedrockAgentCore::PolicyEngine",
+    "AWS::BedrockAgentCore::ResourcePolicy",
+    "AWS::CleanRooms::ConfiguredTable",
+    "AWS::CleanRooms::Membership",
+    "AWS::CleanRooms::PrivacyBudgetTemplate",
+    "AWS::Cognito::UserPoolClient",
+    "AWS::Glue::Database",
+    "AWS::IAM::Role",
+    "AWS::Lambda::Permission",
+    "AWS::Logs::LogGroup",
+    "AWS::S3::BucketPolicy",
+    "AWS::S3Tables::Namespace",
+    "AWS::S3Tables::TableBucket",
+    "AWS::S3Vectors::VectorBucket",
+    "AWS::S3Vectors::VectorBucketPolicy"
+  ],
+  "forbidden_idle_burn_types": [
+    "AWS::EC2::NatGateway",
+    "AWS::RDS::DBInstance",
+    "AWS::RDS::DBCluster",
+    "AWS::OpenSearchService::Domain",
+    "AWS::OpenSearchServerless::Collection",
+    "AWS::Redshift::Cluster",
+    "AWS::EKS::Cluster",
+    "AWS::BedrockAgentCore::Memory"
+  ]
+}
