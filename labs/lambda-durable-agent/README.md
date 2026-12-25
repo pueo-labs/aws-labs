@@ -24,3 +24,34 @@ List prices reviewed **2026-12-24** before any free tier or credits.
 | Single bounded run | ~0.004 | Lambda Durable execution + checkpoint transitions (~$0.001) + Nova Lite (~$0.002) + DynamoDB On-Demand (~$0.001) |
 | Idle day | ~0.00 | Suspended durable waits incur zero idle compute charges |
 | Persistent charges if not destroyed | ~0.0002/day | 1-day durable history retention + minimal DynamoDB item storage |
+
+## Lifecycle commands
+
+```bash
+# Dry-run plan + template SHA-256 digest + dated price card ($0 AWS spend)
+python labs/lambda-durable-agent/scripts/plan.py --run-id Demo01
+
+# Offline validation with positive + negative controls ($0 AWS spend)
+python labs/lambda-durable-agent/scripts/validate.py --run-id Demo01 --offline
+
+# Live sandbox deploy (explicit approval + 12-digit allowlist required)
+python labs/lambda-durable-agent/scripts/deploy.py --run-id Demo01 --sandbox-confirm yes-sandbox --allowed-account-id <12-digit-account-id> --region us-west-2
+
+# Live validation against deployed AWS resources
+python labs/lambda-durable-agent/scripts/validate.py --run-id Demo01 --region us-west-2 --redact
+
+# Verified teardown (unknown or skipped checks never report clean)
+python labs/lambda-durable-agent/scripts/destroy.py --run-id Demo01 --region us-west-2 --redact
+```
+
+## Local checks & interactive preview
+
+- Unit + `cfn-lint --parameters` suite: `pytest labs/lambda-durable-agent/tests/test_lab.py -v`
+- AWS SDK wire-contract (`botocore.stub.Stubber` + `moto`): `pytest tests/test_aws_sdk_wire_contracts.py -v`
+- Offline interactive simulator: open [catalog/workbench.html](../../catalog/workbench.html?lab=lambda-durable-agent) (or run `make serve-catalog`)
+
+## Sources reviewed 2026-12-24
+
+- https://docs.aws.amazon.com/lambda/latest/dg/durable-functions.html
+- https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-lambda-function.html
+- https://aws.amazon.com/lambda/pricing/

@@ -471,6 +471,58 @@
     }, null, 2);
   }
 
+  const ARCH_DIAGRAMS = {
+    "s3-vectors-rag": { src: "Clinical Query", ctrl: "Titan Embed v2 + Metadata Filter", svc: "S3 Vectors Index (cosine)", allow: "Active Approved Protocol", deny: "DSMB / Retired Excluded" },
+    "s3-tables-lakehouse": { src: "Cold-Chain SQL", ctrl: "Athena WorkGroup (100 MB Cutoff)", svc: "S3 Tables (Managed Iceberg)", allow: "Pruned Partition (14 MB)", deny: "Full Scan Cancelled" },
+    "aurora-dsql-ledger": { src: "Clearing Transfer", ctrl: "IAM SigV4 Token + OCC 40001 Retry", svc: "Aurora DSQL Serverless", allow: "Committed Double-Entry", deny: "Overdraft Rejected" },
+    "bedrock-automated-reasoning": { src: "LLM Coverage Draft", ctrl: "Bedrock Guardrail + SMT Rules", svc: "AutomatedReasoningPolicy", allow: "VALID Explanation", deny: "INVALID Refuted" },
+    "bedrock-data-automation": { src: "Inspection Claim PDF", ctrl: "Confidence >= 0.85 & Hazard Gate", svc: "Bedrock Data Automation", allow: "Auto-Approve (DynamoDB)", deny: "Human / Safety Escalation" },
+    "bedrock-intelligent-routing": { src: "Support Ticket", ctrl: "IntelligentPromptRouter", svc: "Nova Lite <-> Nova Pro + AIP", allow: "Low-Cost Tiered Route", deny: "Misroute Alerted" },
+    "bedrock-flows-orchestration": { src: "Grid Telemetry Event", ctrl: "Bedrock Flow + Topic Guardrail", svc: "FlowAlias + Lambda Node", allow: "BESS Dispatch Advisory", deny: "Breaker Trip Blocked" },
+    "lambda-durable-agent": { src: "Adverse Event Case", ctrl: "DurableConfig Checkpoint/Replay", svc: "Lambda Durable + DynamoDB", allow: "1 LLM Call + Approved Filing", deny: "Human Reject = 0 Filings" },
+    "agentcore-code-interpreter": { src: "Retail Demand JSON", ctrl: "SANDBOX Zero-Egress + Evaluator", svc: "CodeInterpreter + Rubric", allow: "Score 1.0 (Margin >= 35%)", deny: "Score 0.0 (Floor Violated)" },
+    "clean-rooms-privacy-analytics": { src: "Partner Cohort SQL", ctrl: "Clean Rooms DP (Epsilon=5, k>=25)", svc: "Collaboration + Glue Table", allow: "DP-Noised Aggregate", deny: "Small-k / Raw Row Denied" },
+    "agentcore": { src: "Crew Gear Request", ctrl: "AgentCore Gateway Cedar ENFORCE", svc: "Harness + Lambda Gear Cage", allow: "Standard REC-204 Reserved", deny: "Restricted CAM-900 (-32002)" },
+    "agentcore-member-services": { src: "Cognito LITE Web UI", ctrl: "Gateway Cedar (1 <= USD <= 5000)", svc: "Harness + DynamoDB Ledger", allow: "<= $5,000 Posted to Ledger", deny: "> $5,000 / <= $0 (-32002)" }
+  };
+
+  function renderArchSvg(slug) {
+    const d = ARCH_DIAGRAMS[slug] || { src: "Input", ctrl: "Policy / Guardrail", svc: "AWS Service", allow: "Positive Control", deny: "Negative Control" };
+    return `
+      <svg viewBox="0 0 880 175" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, sans-serif">
+        <defs>
+          <marker id="arrow-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f6b5c" />
+          </marker>
+          <marker id="arrow-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#b42318" />
+          </marker>
+        </defs>
+        <rect x="12" y="55" width="165" height="64" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+        <text x="94" y="81" text-anchor="middle" font-size="11" fill="#52606d" font-weight="600">SYNTHETIC INPUT</text>
+        <text x="94" y="100" text-anchor="middle" font-size="12" fill="#17212b" font-weight="700">${d.src}</text>
+
+        <line x1="177" y1="87" x2="220" y2="87" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
+
+        <rect x="224" y="45" width="210" height="84" rx="8" fill="#e6f2ef" stroke="#0f6b5c" stroke-width="2"/>
+        <text x="329" y="72" text-anchor="middle" font-size="10.5" fill="#0f6b5c" font-weight="700">ENFORCEMENT BOUNDARY</text>
+        <text x="329" y="92" text-anchor="middle" font-size="12" fill="#17212b" font-weight="700">${d.ctrl}</text>
+        <text x="329" y="112" text-anchor="middle" font-size="10.5" fill="#334e68">${d.svc}</text>
+
+        <path d="M 434 72 C 470 72, 470 42, 514 42" fill="none" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
+        <path d="M 434 102 C 470 102, 470 132, 514 132" fill="none" stroke="#b42318" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-deny)"/>
+
+        <rect x="518" y="14" width="346" height="56" rx="8" fill="#ecfdf3" stroke="#0f6b5c" stroke-width="1.5"/>
+        <text x="534" y="36" font-size="10.5" fill="#0f6b5c" font-weight="700">POSITIVE CONTROL (ALLOWED)</text>
+        <text x="534" y="55" font-size="12.5" fill="#17212b" font-weight="700">${d.allow}</text>
+
+        <rect x="518" y="104" width="346" height="56" rx="8" fill="#fef3f2" stroke="#b42318" stroke-width="1.5"/>
+        <text x="534" y="126" font-size="10.5" fill="#b42318" font-weight="700">NEGATIVE CONTROL (BLOCKED / ISOLATED)</text>
+        <text x="534" y="145" font-size="12.5" fill="#17212b" font-weight="700">${d.deny}</text>
+      </svg>
+    `;
+  }
+
   function selectLab(slug) {
     current = LABS.find((l) => l.slug === slug) || LABS[0];
     document.querySelectorAll("#lab-nav button").forEach((b) => b.classList.toggle("active", b.dataset.slug === current.slug));
@@ -478,6 +530,7 @@
     document.getElementById("lab-tier").textContent = current.tier;
     document.getElementById("lab-title").textContent = current.title;
     document.getElementById("lab-scenario").textContent = current.scenario;
+    document.getElementById("arch-svg").innerHTML = renderArchSvg(current.slug);
 
     const links = [];
     if (current.dedicatedPreview) links.push(`<a class="primary" href="${current.dedicatedPreview}">Open Dedicated Preview</a>`);

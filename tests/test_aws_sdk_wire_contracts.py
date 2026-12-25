@@ -541,6 +541,57 @@ class AwsSdkWireContractTests(unittest.TestCase):
             checks = mod.run_live_validation(harness_arn=h_arn, agentcore_client=ac)
             self.assertTrue(all(c["pass"] for c in checks), checks)
 
+    def test_all_lambda_handlers_execute_directly_offline(self) -> None:
+        """Exercise every lab's real lambda_handler entrypoint directly with realistic AWS event envelopes."""
+        s3v = _load_module("labs/s3-vectors-rag/src/retriever.py", "lh_s3v")
+        res_s3v = s3v.lambda_handler({"query": "hepatic panel Day 14", "force_offline": True}, None)
+        self.assertEqual(res_s3v["hits"][0]["key"], "PROT-ONC-301-DOSING")
+
+        dsql = _load_module("labs/aurora-dsql-ledger/src/ledger_engine.py", "lh_dsql")
+        res_dsql = dsql.lambda_handler({"force_offline": True}, None)
+        self.assertEqual(res_dsql["initial_total_cents"], res_dsql["final_total_cents"])
+
+        ar = _load_module("labs/bedrock-automated-reasoning/src/reasoning_verifier.py", "lh_ar")
+        res_ar = ar.lambda_handler(
+            {"facts": {"has_flood_endorsement": False, "coastal_zone": True, "roof_age_years": 10}, "llm_claim": {"flood_covered": True, "wind_deductible_pct": 5}, "force_offline": True},
+            None,
+        )
+        self.assertEqual(res_ar["finding"], "INVALID")
+
+        bda = _load_module("labs/bedrock-data-automation/src/claims_router.py", "lh_bda")
+        res_bda = bda.lambda_handler(
+            {
+                "fields": {
+                    "claim_id": {"value": "CLM-1", "confidence": 0.98},
+                    "asset_serial": {"value": "TRB-1", "confidence": 0.96},
+                    "estimated_repair_usd": {"value": 1200, "confidence": 0.95},
+                    "hazard_detected": {"value": True, "confidence": 0.99},
+                },
+                "force_offline": True,
+            },
+            None,
+        )
+        self.assertEqual(res_bda["route"], "SAFETY_ESCALATION")
+
+        flow = _load_module("labs/bedrock-flows-orchestration/src/flow_dag.py", "lh_flow")
+        # Real Bedrock Flows Lambda node event envelope
+        res_flow = flow.lambda_handler(
+            {"node": {"inputs": [{"value": {"substation": "SUB-1", "frequency_hz": 60.09, "battery_soc_pct": 40, "operator_prompt": "dispatch"}}]}},
+            None,
+        )
+        self.assertEqual(res_flow["action"], "CHARGE_BESS_20MW")
+
+        dur = _load_module("labs/lambda-durable-agent/src/durable_workflow.py", "lh_dur")
+        res_dur = dur.lambda_handler(
+            {"case": {"case_id": "AE-1", "compound": "SYN-1", "severity": "moderate"}, "approval_signal": "APPROVED", "force_offline": True},
+            None,
+        )
+        self.assertEqual(res_dur["status"], "FILED_WITH_REGULATOR")
+
+        acci = _load_module("labs/agentcore-code-interpreter/src/evaluator_rubric.py", "lh_acci")
+        res_acci = acci.lambda_handler({"proposal": {"reorder_point_units": 42, "proposed_markdown_price_usd": 84.0}}, None)
+        self.assertEqual(res_acci["score"], 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

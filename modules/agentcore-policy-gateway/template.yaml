@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Reusable fixture-free module: Amazon Bedrock AgentCore Gateway + PolicyEngine
+  (ENFORCE) + scoped GatewayRole (including AuthorizeAction/PartiallyAuthorizeActions)
+  + Gateway ResourcePolicy. No synthetic fixtures, no NAT, no Memory.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  GatewayNamePrefix:
+    Type: String
+    Default: acgw
+    AllowedPattern: "^[a-z][a-z0-9-]{1,16}$"
+  PolicyEngineNamePrefix:
+    Type: String
+    Default: AcPol
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{1,16}$"
+  ToolLambdaArn:
+    Type: String
+    AllowedPattern: "^arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$"
+  AllowedInvokerPrincipalArn:
+    Type: String
+    AllowedPattern: "^arn:aws:iam::[0-9]{12}:(role|user)/[A-Za-z0-9+=,.@/_-]+$"
+  PolicyEnforcementMode:
+    Type: String
+    Default: ENFORCE
+    AllowedValues: [ENFORCE, LOG_ONLY]
+
+Resources:
+  PolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Properties:
+      Name: !Sub "${PolicyEngineNamePrefix}${RunId}"
+      Description: !Sub "Reusable AgentCore PolicyEngine for ${RunId}"
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${GatewayNamePrefix}-gw-role-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"
+      Policies:
+        - PolicyName: InvokeToolLambda
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Ref ToolLambdaArn
+        - PolicyName: EvaluatePolicyEngine
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt PolicyEngine.PolicyEngineArn
+                  - !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+
+  Gateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Sub "${GatewayNamePrefix}-${RunId}"
+      Description: !Sub "Reusable MCP Gateway with Cedar policy enforcement (${RunId})"
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+      PolicyEngineConfiguration:
+        Arn: !GetAtt PolicyEngine.PolicyEngineArn
+        Mode: !Ref PolicyEnforcementMode
+
+  GatewayResourcePolicy:
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Properties:
+      ResourceArn: !GetAtt Gateway.GatewayArn
+      Policy: !Sub |
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AllowScopedInvoker",
+              "Effect": "Allow",
+              "Principal": { "AWS": "${AllowedInvokerPrincipalArn}" },
+              "Action": "bedrock-agentcore:InvokeGateway",
+              "Resource": "${Gateway.GatewayArn}"
+            }
+          ]
+        }
+
+Outputs:
+  PolicyEngineArn:
+    Value: !GetAtt PolicyEngine.PolicyEngineArn
+  PolicyEngineId:
+    Value: !GetAtt PolicyEngine.PolicyEngineId
+  GatewayArn:
+    Value: !GetAtt Gateway.GatewayArn
+  GatewayIdentifier:
+    Value: !GetAtt Gateway.GatewayIdentifier
+  GatewayUrl:
+    Value: !GetAtt Gateway.GatewayUrl
+  GatewayRoleArn:
+    Value: !GetAtt GatewayRole.Arn

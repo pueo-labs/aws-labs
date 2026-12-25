@@ -362,6 +362,245 @@ def cmd_pricing_audit(args: argparse.Namespace) -> int:
     return 0 if not issues else 1
 
 
+def cmd_generate_matrix(args: argparse.Namespace) -> int:
+    """Generate a digest-bound docs/LAB_MATRIX.md directly from lab manifests, templates, and plan.py."""
+    labs_root = Path(args.labs_dir)
+    lab_dirs = sorted(p for p in labs_root.iterdir() if p.is_dir() and not p.name.startswith("."))
+    lines = [
+        "# Verified Lab Matrix (Auto-Generated)",
+        "",
+        "Generated directly from each lab's `manifest.json`, `infra/template.yaml` SHA-256 digest, and `scripts/plan.py` price card (`python tools/aws_research.py generate-matrix`). Zero hand-copied numbers.",
+        "",
+        "| Lab | Industry | Version | Evidence Tier | CFN Resources | Template SHA-256 (12) | Est. Single Run | Idle Day | Price Date |",
+        "| --- | --- | --- | --- | ---: | --- | ---: | ---: | --- |",
+    ]
+    for d in lab_dirs:
+        manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+        tpl = d / "infra" / "template.yaml"
+        raw = tpl.read_text(encoding="utf-8")
+        digest = hashlib.sha256(tpl.read_bytes()).hexdigest()[:12]
+        res_count = len(re.findall(r"^\s+Type:\s*AWS::", raw, flags=re.MULTILINE))
+        plan_out = subprocess.check_output(
+            [sys.executable, str(d / "scripts" / "plan.py"), "--run-id", "MatrixGen01"],
+            text=True,
+        )
+        pc = json.loads(plan_out).get("price_card", {})
+        single = (pc.get("single_run") or {}).get("total_estimate_usd", 0.0)
+        idle = (pc.get("idle_day") or {}).get("estimate_usd", 0.0)
+        industry = manifest.get("industry") or manifest.get("scenario", "")
+        lines.append(
+            f"| [{d.name}](../labs/{d.name}/README.md) | {industry} | `{manifest.get('version')}` | "
+            f"`{manifest.get('evidence_tier')}` | {res_count} | `{digest}` | `${single:.4f}` | `${idle:.2f}` | {pc.get('date')} |"
+        )
+    lines.extend(
+        [
+            "",
+            "All price figures are unmeasured list-price estimates before any free tier or credits.",
+            "",
+        ]
+    )
+    content = "\n".join(lines)
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(content, encoding="utf-8")
+        print(json.dumps({"generated": str(out_path), "lab_count": len(lab_dirs)}, indent=2))
+    else:
+        print(content)
+    return 0
+
+
+def cmd_scaffold(args: argparse.Namespace) -> int:
+    """Scaffold a cfn-lint-clean, lifecycle-compliant starter lab under --out-dir."""
+    slug = args.slug.strip().lower()
+    if not re.match(r"^[a-z][a-z0-9-]{2,40}$", slug):
+        print(f"ERROR: invalid slug '{slug}' (use lowercase letters, digits, hyphens).", file=sys.stderr)
+        return 2
+
+    target_dir = Path(args.out_dir) / slug
+    if target_dir.exists() and not args.force:
+        print(f"ERROR: {target_dir} already exists (pass --force to overwrite).", file=sys.stderr)
+        return 2
+
+    prefix = re.sub(r"[^a-z]", "", slug)[:6] or "awslab"
+    services = [s.strip() for s in args.services.split(",") if s.strip()] or ["AWS Lambda", "Amazon CloudWatch Logs"]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    for sub in ("infra", "src", "fixtures", "scripts", "tests"):
+        (target_dir / sub).mkdir(parents=True, exist_ok=True)
+
+    manifest = {
+        "slug": slug,
+        "title": args.title,
+        "version": "0.1.0",
+        "industry": args.industry,
+        "aws_services": services,
+        "status": "offline-validated",
+        "evidence_tier": "offline_validated",
+        "live_verified": False,
+        "scenario": f"{args.industry} synthetic prototype",
+        "region_default": "us-west-2",
+        "template": "infra/template.yaml",
+        "price_snapshot_date": today,
+        "estimate_target_usd": 0.05,
+        "estimate_measured": False,
+        "frugal_defaults": {
+            "nat_gateway": False,
+            "hosted_ui": False,
+            "durable_database": False,
+            "managed_memory": False,
+            "continuous_evaluations": False,
+            "provisioned_capacity": False,
+            "paid_fallback": False,
+        },
+        "sources_reviewed": ["https://docs.aws.amazon.com/"],
+        "known_limitations": ["Scaffolded starter lab; offline validated only with $0 AWS spend."],
+    }
+    (target_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    template_yaml = f"""AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Frugal prototype lab for {args.title} ({args.industry}). Zero NAT, zero idle compute.
+
+Metadata:
+  LabSlug: {slug}
+  LabVersion: "0.1.0"
+  PriceSnapshotDate: "{today}"
+  EvidenceTier: offline_validated
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{{2,23}}$"
+  SandboxConfirm:
+    Type: String
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  LabRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "{prefix}-role-${{RunId}}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  LabLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/{prefix}-fn-${{RunId}}"
+      RetentionInDays: 1
+
+  LabFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: LabLogGroup
+    Properties:
+      FunctionName: !Sub "{prefix}-fn-${{RunId}}"
+      Runtime: python3.12
+      Handler: handler.lambda_handler
+      Role: !GetAtt LabRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {{"ok": True}}
+
+Outputs:
+  LabFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref LabFunction
+"""
+    (target_dir / "infra" / "template.yaml").write_text(template_yaml, encoding="utf-8")
+    (target_dir / "fixtures" / "sample.json").write_text(
+        json.dumps({"scenario": args.industry, "allow_input": {"valid": True}, "deny_input": {"valid": False}}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (target_dir / "src" / "handler.py").write_text(
+        '"""Starter dual-mode handler for scaffolded lab."""\n\n'
+        "def evaluate_case(payload: dict) -> dict:\n"
+        '    ok = bool(payload.get("valid"))\n'
+        '    return {"allowed": ok, "decision": "ALLOW" if ok else "DENY"}\n\n'
+        "def lambda_handler(event: dict, _context: object) -> dict:\n"
+        "    return evaluate_case(event)\n",
+        encoding="utf-8",
+    )
+    (target_dir / "README.md").write_text(
+        f"# {args.title}\n\n**Status: offline validated (`{today}`, zero AWS spend).**\n\n"
+        f"**Industry scenario:** {args.industry}.\n\n"
+        "## Price card (estimate, unmeasured on invoice)\n\n"
+        f"List prices reviewed **{today}** before any free tier or credits.\n\n"
+        "| Scope | Estimate (USD) |\n| --- | --- |\n| Single bounded run | ~0.002 |\n| Idle day | ~0.00 |\n",
+        encoding="utf-8",
+    )
+    (target_dir / "scripts" / "plan.py").write_text(
+        "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
+        "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
+        f'REPO_ROOT = Path("{REPO_ROOT}")\n'
+        "sys.path.insert(0, str(REPO_ROOT))\n"
+        "from shared.aws_labs_core.lab_cli import run_plan_cli\n"
+        'if __name__ == "__main__":\n'
+        f'    raise SystemExit(run_plan_cli(LAB_ROOT, stack_prefix="{prefix}", '
+        f'price_card={{"label": "estimate_unmeasured", "date": "{today}", "currency": "USD", "target_under": 0.05, "measured": False, '
+        '"single_run": {"lambda_and_logs": {"estimate_usd": 0.002}, "total_estimate_usd": 0.002}, '
+        '"idle_day": {"estimate_usd": 0.0}, "persistent_charges_if_not_destroyed": {"estimate_usd_per_day": 0.0}}, '
+        'permissions_summary=["LabRole: AWSLambdaBasicExecutionRole"], '
+        'short_lived_resources=["AWS::Lambda::Function", "AWS::Logs::LogGroup", "AWS::IAM::Role"], '
+        'could_incur_charges=["Lambda & CloudWatch Logs"]))\n',
+        encoding="utf-8",
+    )
+    (target_dir / "scripts" / "deploy.py").write_text(
+        "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
+        "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
+        f'sys.path.insert(0, "{REPO_ROOT}")\n'
+        "from shared.aws_labs_core.lab_cli import run_deploy_cli\n"
+        'if __name__ == "__main__":\n'
+        f'    raise SystemExit(run_deploy_cli(LAB_ROOT, stack_prefix="{prefix}", lambda_output_keys=("LabFunctionName",)))\n',
+        encoding="utf-8",
+    )
+    (target_dir / "scripts" / "validate.py").write_text(
+        "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
+        "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
+        f'for p in (str(LAB_ROOT), "{REPO_ROOT}"): sys.path.insert(0, p)\n'
+        "from shared.aws_labs_core.lab_cli import run_validate_cli\n"
+        "from src.handler import evaluate_case\n"
+        'if __name__ == "__main__":\n'
+        '    raise SystemExit(run_validate_cli(LAB_ROOT, offline_runner=lambda _r: ['
+        '{"id": "positive_allow", "pass": evaluate_case({"valid": True})["allowed"] is True}, '
+        '{"id": "negative_deny", "pass": evaluate_case({"valid": False})["allowed"] is False}], '
+        'negative_control_desc="Invalid input explicitly denied"))\n',
+        encoding="utf-8",
+    )
+    (target_dir / "scripts" / "destroy.py").write_text(
+        "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
+        "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
+        f'sys.path.insert(0, "{REPO_ROOT}")\n'
+        "from shared.aws_labs_core.lab_cli import run_destroy_cli\n"
+        'if __name__ == "__main__":\n'
+        f'    raise SystemExit(run_destroy_cli(LAB_ROOT, stack_prefix="{prefix}"))\n',
+        encoding="utf-8",
+    )
+
+    print(json.dumps({"scaffolded": str(target_dir), "slug": slug, "services": services}, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Zero-AWS-spend research, schema introspection, pricing, and lab audit CLI."
@@ -394,6 +633,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_pa = sub.add_parser("pricing-audit", help="Audit price cards across all labs")
     p_pa.add_argument("--labs-dir", default=str(LABS_DIR))
     p_pa.set_defaults(func=cmd_pricing_audit)
+
+    p_gm = sub.add_parser("generate-matrix", help="Generate digest-bound Markdown lab matrix")
+    p_gm.add_argument("--labs-dir", default=str(LABS_DIR))
+    p_gm.add_argument("--out", default="", help="Optional output markdown file path")
+    p_gm.set_defaults(func=cmd_generate_matrix)
+
+    p_sc = sub.add_parser("scaffold", help="Scaffold a new frugal AWS Data/AI starter lab")
+    p_sc.add_argument("slug", help="Lowercase hyphenated lab slug (e.g. s3-metadata-audit)")
+    p_sc.add_argument("--title", required=True)
+    p_sc.add_argument("--industry", required=True)
+    p_sc.add_argument("--services", default="AWS Lambda,Amazon CloudWatch Logs")
+    p_sc.add_argument("--out-dir", default=str(LABS_DIR))
+    p_sc.add_argument("--force", action="store_true")
+    p_sc.set_defaults(func=cmd_scaffold)
 
     return parser
 

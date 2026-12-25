@@ -109,6 +109,55 @@ class RepoIntegrityTests(unittest.TestCase):
         labs = sorted(p.name for p in LABS_DIR.iterdir() if p.is_dir() and not p.name.startswith("."))
         for slug in labs:
             self.assertIn(f'slug: "{slug}"', wb_js, f"Workbench missing lab {slug}")
+            self.assertIn(f'"{slug}":', wb_js, f"Workbench SVG diagram missing lab {slug}")
+
+    def test_lab_ctl_list_and_validate_all_offline(self) -> None:
+        listed = json.loads(
+            subprocess.check_output([sys.executable, str(REPO_ROOT / "tools" / "lab_ctl.py"), "list"], text=True)
+        )
+        self.assertGreaterEqual(listed["count"], 12)
+        validated = json.loads(
+            subprocess.check_output(
+                [sys.executable, str(REPO_ROOT / "tools" / "lab_ctl.py"), "validate-all", "--run-id", "CtlTest01"],
+                text=True,
+            )
+        )
+        self.assertTrue(validated["all_passed"], validated)
+        self.assertGreaterEqual(len(validated["labs"]), 12)
+
+    def test_scaffold_command_generates_audit_passing_lab(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tools" / "aws_research.py"),
+                    "scaffold",
+                    "s3-metadata-audit",
+                    "--title",
+                    "S3 Metadata Governance Audit",
+                    "--industry",
+                    "Media Archiving",
+                    "--services",
+                    "Amazon S3 Metadata,AWS Lambda",
+                    "--out-dir",
+                    tmp,
+                ],
+                text=True,
+            )
+            audit = json.loads(
+                subprocess.check_output(
+                    [sys.executable, str(REPO_ROOT / "tools" / "aws_research.py"), "lab-audit", "--labs-dir", tmp, "--strict"],
+                    text=True,
+                )
+            )
+            self.assertEqual(audit["labs_passed"], 1, audit)
+            val = json.loads(
+                subprocess.check_output(
+                    [sys.executable, str(Path(tmp) / "s3-metadata-audit" / "scripts" / "validate.py"), "--run-id", "Scaf01", "--offline"],
+                    text=True,
+                )
+            )
+            self.assertTrue(val["summary"]["passed"], val)
 
 
 if __name__ == "__main__":

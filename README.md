@@ -46,26 +46,19 @@ See [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) and [AGENTS.md](AGENTS.md) fo
 ## Quickstart (Zero AWS Account Required)
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
+make setup          # Create .venv and install offline tools (cfn-lint, cedarpy, moto, boto3, pytest, ruff)
+make test           # Run full offline suite (130+ tests: unit, Cedar proofs, Stubber wire contracts, moto CFN)
+make audit          # Run Cedar proof, strict lab-audit, pricing-audit, and ruff across all 12 labs
+make validate-all   # Run --offline validation across all 12 labs via tools/lab_ctl.py
+make radar          # Pull live public AWS What's New Data & AI RSS feed (zero AWS credentials)
+make serve-catalog  # Launch interactive 12-lab workbench at http://127.0.0.1:8787/catalog/workbench.html
 
-# 1. Run every offline unit, Cedar proof, mutant, and cfn-lint test across all 12 labs
-.venv/bin/pytest -v
-
-# 2. Run strict repo-wide lab and pricing audits
-.venv/bin/python tools/aws_research.py lab-audit --strict
-.venv/bin/python tools/aws_research.py pricing-audit
-
-# 3. Inspect any CloudFormation resource schema locally (e.g. S3 Vectors, Aurora DSQL, AgentCore)
+# Inspect any CloudFormation schema locally or scaffold a new frugal lab
 .venv/bin/python tools/aws_research.py cfn-schema AWS::S3Vectors::Index
-.venv/bin/python tools/aws_research.py cfn-schema --search AWS::BedrockAgentCore
-
-# 4. Run any lab's offline preview, plan, and simulated validation
-.venv/bin/python labs/s3-vectors-rag/scripts/plan.py --run-id Demo01
-.venv/bin/python labs/s3-vectors-rag/scripts/validate.py --run-id Demo01 --offline
+.venv/bin/python tools/aws_research.py scaffold s3-metadata-audit --title "S3 Metadata Audit" --industry "Media"
 ```
 
-Open [catalog/index.html](catalog/index.html) or [catalog/workbench.html](catalog/workbench.html) locally in any browser for the interactive zero-spend 12-lab workbench (with editable positive/negative controls, real CloudFormation & `boto3` wire summaries, and adjustable cost cards), and see [docs/AWS_RADAR.md](docs/AWS_RADAR.md) for the live December 2026 AWS Data & AI launch radar and 4-layer offline verification matrix (`cfn-lint` + `botocore.stub.Stubber` + `moto` + `cedarpy`).
+Open [catalog/index.html](catalog/index.html) or [catalog/workbench.html](catalog/workbench.html) locally in any browser (or run `make serve-catalog`) for the interactive zero-spend 12-lab workbench with inline SVG architecture diagrams, editable positive/negative controls, real CloudFormation & `boto3` wire summaries, and adjustable cost cards. See [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) (auto-generated from manifests and template SHA-256 digests), [docs/AWS_RADAR.md](docs/AWS_RADAR.md) (live Dec 2026 AWS Data & AI launch radar), and [modules/README.md](modules/README.md) (3 extracted reusable CloudFormation modules).
 
 ## Repository Layout
 
