@@ -67,7 +67,7 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
     },
     "agentic_tool_governance": {
         "primary_lab": "agentcore-gateway-traffic-governance",
-        "supporting_labs": ["agentcore", "agentcore-member-services", "agentcore-browser-online-eval", "strands-agentcore-lakehouse"],
+        "supporting_labs": ["agentcore-gateway-rules-oauth", "agentcore", "agentcore-member-services", "agentcore-browser-online-eval", "strands-agentcore-lakehouse"],
         "tco_pattern": "prompt_routing",
         "recommended_stack": [
             "Amazon Bedrock AgentCore Runtime / Harness (Memory disabled by default)",
@@ -94,7 +94,7 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
     },
     "data_governance_pii": {
         "primary_lab": "s3-metadata-governance",
-        "supporting_labs": ["entity-resolution-patient-dedup", "clean-rooms-privacy-analytics"],
+        "supporting_labs": ["datazone-unified-governance", "entity-resolution-patient-dedup", "clean-rooms-privacy-analytics"],
         "tco_pattern": "iceberg_lakehouse",
         "recommended_stack": [
             "Amazon S3 Metadata V2 (AWS-managed Journal + Inventory Iceberg tables)",
@@ -106,7 +106,7 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
     },
     "multi_party_privacy": {
         "primary_lab": "clean-rooms-privacy-analytics",
-        "supporting_labs": ["s3-metadata-governance"],
+        "supporting_labs": ["clean-rooms-ml-id-mapping", "s3-metadata-governance"],
         "tco_pattern": "iceberg_lakehouse",
         "recommended_stack": [
             "AWS Clean Rooms Collaboration + Membership + ConfiguredTable",

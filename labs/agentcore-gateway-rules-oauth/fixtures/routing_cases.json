@@ -1,0 +1,30 @@
+[
+  {
+    "case_id": "ADV-OK-01",
+    "advisor_path": "/wealth/positions",
+    "oauth_token_present": true,
+    "primary_healthy": true,
+    "trade_usd": 12000
+  },
+  {
+    "case_id": "ADV-NO-OAUTH-02",
+    "advisor_path": "/wealth/positions",
+    "oauth_token_present": false,
+    "primary_healthy": true,
+    "trade_usd": 5000
+  },
+  {
+    "case_id": "ADV-UNMATCHED-PATH-03",
+    "advisor_path": "/admin/secrets",
+    "oauth_token_present": true,
+    "primary_healthy": true,
+    "trade_usd": 100
+  },
+  {
+    "case_id": "ADV-CIRCUIT-FAILOVER-04",
+    "advisor_path": "/wealth/rebalance",
+    "oauth_token_present": true,
+    "primary_healthy": false,
+    "trade_usd": 8000
+  }
+]

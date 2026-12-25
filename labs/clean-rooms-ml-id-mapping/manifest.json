@@ -1,0 +1,39 @@
+{
+  "slug": "clean-rooms-ml-id-mapping",
+  "title": "AWS Clean Rooms ML & Incremental ID Mapping (Entity Resolution)",
+  "version": "0.1.0",
+  "industry": "Retail Media Lookalike Modeling & Privacy-Preserving Attribution",
+  "aws_services": [
+    "AWS Clean Rooms (Collaboration, Membership, AnalysisTemplate, IdNamespaceAssociation, IdMappingTable)",
+    "AWS Clean Rooms ML (TrainingDataset for privacy-preserving lookalike audiences)",
+    "AWS Entity Resolution (IdNamespace + IdMappingWorkflow RULE_BASED)",
+    "AWS Glue Data Catalog + Amazon S3 (TLS-only 1-day lifecycle) & AWS Lambda (JSON logging + X-Ray)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Harbor & Loom Synthetic Media / Cross-Publisher Incremental ID Mapping & Privacy-Safe Lookalike Audience ML",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.16,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cleanrooms-idmappingtable.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cleanrooms-analysistemplate.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cleanroomsml-trainingdataset.html",
+    "https://aws.amazon.com/clean-rooms/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated against real cfn-lint 1.64.0 schemas, botocore 1.45.8 Stubber wire contracts (cleanroomsml + cleanrooms), and local lookalike + k-threshold simulator; zero AWS spend incurred."
+  ]
+}

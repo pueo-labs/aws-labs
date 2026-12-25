@@ -15,7 +15,7 @@
       </a>
       <span class="proto-tag">Open-Source Prototype</span>
       <nav class="topbar-nav" aria-label="Primary navigation">
-        <a href="./index.html">Catalog (20)</a>
+        <a href="./index.html">Catalog (23)</a>
         <a href="./workbench.html" class="active">Workbench</a>
         <a href="../docs/WAF_EXPERT_REVIEW.md">WAF Review</a>
       </nav>
@@ -39,13 +39,13 @@
       <strong>EXPERIMENTAL OPEN-SOURCE PROTOTYPE (AS-IS):</strong>
       Unofficial AWS Data &amp; AI testbed · Not affiliated with AWS · Synthetic data only · Not production advice.
     </span>
-    <span id="studio-meta">20 Labs · 14 WAF Rules · $0.00 Offline Spend</span>
+    <span id="studio-meta">23 Labs · 14 WAF Rules · $0.00 Offline Spend</span>
   </div>
 
   <div class="layout">
     <aside class="sidebar" aria-label="Lab selector">
-      <input type="search" id="lab-filter" class="sidebar-search" placeholder="Filter 20 labs (S3, DSQL, Cedar...)" aria-label="Filter labs" />
-      <div class="sidebar-count" id="sidebar-count">20 Reference Labs</div>
+      <input type="search" id="lab-filter" class="sidebar-search" placeholder="Filter 23 labs (S3, DSQL, Cedar...)" aria-label="Filter labs" />
+      <div class="sidebar-count" id="sidebar-count">23 Reference Labs</div>
       <nav id="lab-nav"></nav>
     </aside>
 
@@ -65,10 +65,14 @@
 
       <section class="card">
         <div class="card-head">
-          <h2>1. Architecture &amp; Enforcement Boundary</h2>
-          <span class="card-tag">INLINE SVG · ADAPTIVE THEME</span>
+          <h2>1. Architecture &amp; Real CloudFormation Resource Graph</h2>
+          <div class="graph-tabs" role="tablist" aria-label="Architecture view mode">
+            <button type="button" class="active" id="tab-flow-svg" role="tab" aria-selected="true">Enforcement Flow SVG</button>
+            <button type="button" id="tab-cfn-svg" role="tab" aria-selected="false">Live CFN Dependency Graph</button>
+          </div>
         </div>
         <div id="arch-svg" class="svg-wrap" role="img" aria-label="Lab architecture diagram"></div>
+        <div id="cfn-graph-detail" class="cfn-graph-meta" hidden></div>
       </section>
 
       <section class="card">
@@ -132,7 +136,7 @@
           <button type="button" id="btn-live-cfn" disabled>Inspect CloudFormation YAML</button>
           <button type="button" id="btn-live-graph" disabled>Inspect CFN Resource Graph</button>
           <button type="button" id="btn-live-src" disabled>Inspect Python Source</button>
-          <button type="button" class="danger" id="btn-live-redteam" disabled>Run 68-Vector Red-Team Suite</button>
+          <button type="button" class="danger" id="btn-live-redteam" disabled>Run 76-Vector Red-Team Suite</button>
         </div>
         <pre id="live-studio-output" class="console small">Waiting for local Python backend (/api/health)...</pre>
       </section>

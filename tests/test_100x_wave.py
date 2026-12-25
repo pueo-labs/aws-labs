@@ -21,9 +21,9 @@ from tools.lab_ctl import create_studio_server  # noqa: E402
 from tools.redteam_suite import run_redteam_suite  # noqa: E402
 
 
-def test_cfn_dependency_graph_covers_all_20_labs_with_billable_annotations() -> None:
+def test_cfn_dependency_graph_covers_all_23_labs_with_billable_annotations() -> None:
     templates = sorted(LABS_DIR.glob("*/infra/template.yaml"))
-    assert len(templates) == 20
+    assert len(templates) == 23
     for tpl in templates:
         graph = build_cfn_graph(tpl)
         assert graph["node_count"] >= 4, f"{tpl} has too few nodes"
@@ -38,7 +38,7 @@ def test_cfn_dependency_graph_covers_all_20_labs_with_billable_annotations() -> 
 def test_adversarial_redteam_and_chaos_suite_defends_all_vectors() -> None:
     report = run_redteam_suite()
     assert report["aws_spend_usd"] == 0.0
-    assert report["total_vectors"] >= 68
+    assert report["total_vectors"] >= 76
     assert report["failed_count"] == 0
     assert report["defense_rate_pct"] == 100.0
     assert report["all_defended"] is True
@@ -178,11 +178,11 @@ def test_devcontainer_and_pages_workflow_are_valid() -> None:
     assert "deploy-pages" in pages_yml
 
 
-def test_cfn_first_try_deployability_auditor_passes_all_23_templates_and_catches_traps(tmp_path: Path) -> None:
+def test_cfn_first_try_deployability_auditor_passes_all_26_templates_and_catches_traps(tmp_path: Path) -> None:
     from tools.cfn_deployability_audit import audit_all_templates, audit_template
 
     full = audit_all_templates()
-    assert full["templates_checked"] == 23
+    assert full["templates_checked"] == 26
     assert full["passed"] is True, full["findings"]
 
     # Mutant template containing 4 real deploy-time traps

@@ -1,0 +1,214 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-labs / agentcore-gateway-rules-oauth (v0.1.0): Amazon Bedrock AgentCore
+  GatewayRule (priority routing + circuit breaker fallback), ConfigurationBundle,
+  and OAuth2CredentialProvider (zero static secrets). Synthetic wealth fixtures only.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,18}$"
+    Default: "GwRule01"
+  RegionPin:
+    Type: String
+    Default: "us-west-2"
+    AllowedValues: ["us-west-2", "us-east-1"]
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+
+Rules:
+  AssertRegionPin:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", !Ref RegionPin]
+        AssertDescription: "Stack region must match RegionPin."
+      - Assert: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+        AssertDescription: "Explicit sandbox confirmation required."
+
+Resources:
+  AdvisoryConfigBundle:
+    Type: AWS::BedrockAgentCore::ConfigurationBundle
+    Properties:
+      BundleName: !Sub "VeridianAdvisoryCfg${RunId}"
+      Description: "Versioned advisory compliance thresholds for AgentCore GatewayRule overrides."
+      Components:
+        "advisory:compliance":
+          Configuration:
+            max_single_trade_usd: 25000
+            require_oauth_consent: true
+            fallback_circuit_breaker: "ENABLED"
+
+  PartnerOAuthProvider:
+    Type: AWS::BedrockAgentCore::OAuth2CredentialProvider
+    Properties:
+      Name: !Sub "veridian-custodian-oauth-${RunId}"
+      CredentialProviderVendor: CustomOauth2
+      Oauth2ProviderConfigInput:
+        CustomOauth2ProviderConfig:
+          ClientId: !Sub "synthetic-client-${RunId}"
+          ClientSecret: !Sub "synthetic-ephemeral-secret-${RunId}"
+          OauthDiscovery:
+            AuthorizationServerMetadata:
+              Issuer: "https://auth.veridian-synthetic.example"
+              AuthorizationEndpoint: "https://auth.veridian-synthetic.example/oauth2/authorize"
+              TokenEndpoint: "https://auth.veridian-synthetic.example/oauth2/token"
+
+  ToolLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/awslabs-gwrule-${RunId}"
+      RetentionInDays: 7
+
+  ToolRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ToolLogsLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${ToolLogGroup.Arn}:*"
+
+  PortfolioLambda:
+    Type: AWS::Lambda::Function
+    DependsOn: ToolLogGroup
+    Properties:
+      FunctionName: !Sub "awslabs-gwrule-${RunId}"
+      Runtime: python3.12
+      Handler: gateway_router.lambda_handler
+      Role: !GetAtt ToolRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          CONFIG_BUNDLE_ARN: !GetAtt AdvisoryConfigBundle.BundleArn
+          OAUTH_PROVIDER_ARN: !GetAtt PartnerOAuthProvider.CredentialProviderArn
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "bootstrap_placeholder"}
+
+  PortfolioLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref PortfolioLambda
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: AdvisoryGatewayLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt PortfolioLambda.Arn
+
+  AdvisoryGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Sub "veridian-gw-${RunId}"
+      Description: "Priority-routed advisory MCP Gateway with circuit-breaker fallback."
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+
+  PrimaryPortfolioTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    DependsOn: PortfolioLambdaPermission
+    Properties:
+      GatewayIdentifier: !GetAtt AdvisoryGateway.GatewayIdentifier
+      Name: PrimaryPortfolioTarget
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt PortfolioLambda.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: fetch_portfolio_positions
+                  Description: Fetch synthetic portfolio positions using scoped OAuth2 token.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      advisor_path:
+                        Type: string
+                      oauth_token_present:
+                        Type: boolean
+                    Required: [advisor_path, oauth_token_present]
+
+  AdvisoryRoutingRule:
+    Type: AWS::BedrockAgentCore::GatewayRule
+    DependsOn: PrimaryPortfolioTarget
+    Properties:
+      GatewayIdentifier: !GetAtt AdvisoryGateway.GatewayIdentifier
+      Description: "Route /wealth/* traffic with circuit-breaker failover and versioned config bundle."
+      Priority: 10
+      Conditions:
+        - MatchPaths:
+            AnyOf:
+              - "/wealth/*"
+      Actions:
+        - RouteToTarget:
+            StaticRoute:
+              TargetName: PrimaryPortfolioTarget
+              Fallback:
+                CircuitBreaker:
+                  Mode: ENABLED
+                FirstByteTimeoutMilliseconds: 5000
+                TargetFallback:
+                  - TargetName: PrimaryPortfolioTarget
+                TriggerOn:
+                  Errors:
+                    - CONNECTION_ERROR
+                    - FIRST_BYTE_TIMEOUT
+        - ConfigurationBundle:
+            StaticOverride:
+              BundleArn: !GetAtt AdvisoryConfigBundle.BundleArn
+              BundleVersion: !GetAtt AdvisoryConfigBundle.VersionId
+
+Outputs:
+  ConfigBundleId:
+    Value: !GetAtt AdvisoryConfigBundle.BundleId
+  ConfigBundleArn:
+    Value: !GetAtt AdvisoryConfigBundle.BundleArn
+  OAuthProviderArn:
+    Value: !GetAtt PartnerOAuthProvider.CredentialProviderArn
+  GatewayArn:
+    Value: !GetAtt AdvisoryGateway.GatewayArn
+  GatewayRuleId:
+    Value: !GetAtt AdvisoryRoutingRule.RuleId
+  PortfolioLambdaName:
+    Value: !Ref PortfolioLambda

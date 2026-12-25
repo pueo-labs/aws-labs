@@ -732,6 +732,96 @@
         };
         document.getElementById("er1").click();
       }
+    },
+    {
+      slug: "agentcore-gateway-rules-oauth",
+      title: "AgentCore Gateway Rules, Configuration Bundles & OAuth2 Provider",
+      industry: "B2B Wealth Advisory & Regulated Partner Integrations",
+      tier: "Offline validated (2026-12-25)",
+      scenario: "Veridian Synthetic Wealth: Priority-routed GatewayRule (/wealth/*) with circuit breaker failover, ConfigurationBundle caps, and OAuth2CredentialProvider.",
+      singleRunUsd: 0.003,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::BedrockAgentCore::GatewayRule", "AWS::BedrockAgentCore::ConfigurationBundle", "AWS::BedrockAgentCore::OAuth2CredentialProvider", "AWS::BedrockAgentCore::Gateway"],
+      botoOps: ["bedrock-agentcore-control:GetGatewayRule", "bedrock-agentcore-control:GetConfigurationBundle", "bedrock-agentcore-control:GetOauth2CredentialProvider"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Path: <input type="text" id="gwr-path" value="/wealth/positions" style="width:170px;" /></label>
+          <label>Trade ($): <input type="number" id="gwr-usd" value="12000" /></label>
+          <label><input type="checkbox" id="gwr-oauth" checked /> OAuth2 3LO Token</label>
+          <label><input type="checkbox" id="gwr-ok" checked /> Primary Healthy</label>
+        `;
+        const run = () => {
+          const p = document.getElementById("gwr-path").value.trim();
+          const u = Number(document.getElementById("gwr-usd").value || 0);
+          const oa = document.getElementById("gwr-oauth").checked;
+          const ok = document.getElementById("gwr-ok").checked;
+          const status = !p.startsWith("/wealth/") ? "BLOCKED_NO_MATCHING_GATEWAY_RULE" : !oa ? "DENIED_OAUTH_CONSENT_REQUIRED" : u > 25000 ? "BLOCKED_BY_CONFIG_BUNDLE_LIMIT" : !ok ? "REROUTED_VIA_CIRCUIT_BREAKER_FALLBACK" : "ROUTED_TO_PRIMARY_TARGET";
+          outEl.textContent = JSON.stringify({ mode: "SIMULATED_GATEWAY_RULES_OAUTH", advisor_path: p, oauth_token_present: oa, status }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="gwr1">Evaluate GatewayRule</button><button class="danger" id="gwr2">Negative: Missing OAuth2</button><button class="danger" id="gwr3">Chaos: Primary Down Failover</button>`;
+        document.getElementById("gwr1").onclick = run;
+        document.getElementById("gwr2").onclick = () => { document.getElementById("gwr-oauth").checked = false; run(); };
+        document.getElementById("gwr3").onclick = () => { document.getElementById("gwr-oauth").checked = true; document.getElementById("gwr-ok").checked = false; run(); };
+        run();
+      }
+    },
+    {
+      slug: "clean-rooms-ml-id-mapping",
+      title: "AWS Clean Rooms ML & Incremental ID Mapping (Entity Resolution)",
+      industry: "Retail Media Lookalike Modeling & Privacy Attribution",
+      tier: "Offline validated (2026-12-25)",
+      scenario: "Harbor & Loom Synthetic Media: Incremental Entity Resolution ID Mapping + Clean Rooms AnalysisTemplate + CleanRoomsML TrainingDataset.",
+      singleRunUsd: 0.049,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::CleanRooms::IdMappingTable", "AWS::CleanRooms::IdNamespaceAssociation", "AWS::CleanRooms::AnalysisTemplate", "AWS::CleanRoomsML::TrainingDataset", "AWS::EntityResolution::IdMappingWorkflow"],
+      botoOps: ["cleanroomsml:GetTrainingDataset", "cleanrooms:GetAnalysisTemplate"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Seed Audience Size: <input type="number" id="crml-seed" value="240" /></label>
+          <label><input type="checkbox" id="crml-raw" /> Request Raw Partner ID Export</label>
+        `;
+        const run = () => {
+          const seed = Number(document.getElementById("crml-seed").value || 0);
+          const raw = document.getElementById("crml-raw").checked;
+          const status = raw ? "DENIED_RAW_ID_EXPORT_FORBIDDEN" : seed < 25 ? "SUPPRESSED_BELOW_MIN_SEED_THRESHOLD" : "LOOKALIKE_AUDIENCE_GENERATED";
+          outEl.textContent = JSON.stringify({ mode: "SIMULATED_CLEANROOMS_ML", seed_audience_size: seed, raw_ids_exposed: false, status, generated_audience_size: status === "LOOKALIKE_AUDIENCE_GENERATED" ? seed * 3 : 0 }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="cm1">Score Lookalike Audience</button><button class="danger" id="cm2">Negative: Raw ID Export</button><button class="danger" id="cm3">Negative: Small Seed (9)</button>`;
+        document.getElementById("cm1").onclick = run;
+        document.getElementById("cm2").onclick = () => { document.getElementById("crml-raw").checked = true; run(); };
+        document.getElementById("cm3").onclick = () => { document.getElementById("crml-raw").checked = false; document.getElementById("crml-seed").value = 9; run(); };
+        run();
+      }
+    },
+    {
+      slug: "datazone-unified-governance",
+      title: "Amazon DataZone V2 / SageMaker Unified Studio: Data Mesh Governance",
+      industry: "Enterprise Data Mesh & AI Governance",
+      tier: "Offline validated (2026-12-25)",
+      scenario: "Aegis Synthetic Data Mesh: DataZone V2 Domain, DomainUnit, Project & PolicyGrant enforcing approved data-product subscriptions for AI consumers.",
+      singleRunUsd: 0.006,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::DataZone::Domain (V2)", "AWS::DataZone::DomainUnit", "AWS::DataZone::Project", "AWS::DataZone::PolicyGrant", "AWS::Glue::Table"],
+      botoOps: ["datazone:GetDomain", "datazone:GetProject"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Classification: <select id="dz-tier"><option value="curated_deidentified">curated_deidentified</option><option value="restricted_raw_pii">restricted_raw_pii</option></select></label>
+          <label><input type="checkbox" id="dz-app" checked /> Subscription Approved</label>
+          <label><input type="checkbox" id="dz-glos" checked /> Glossary Terms Attached</label>
+        `;
+        const run = () => {
+          const tier = document.getElementById("dz-tier").value;
+          const app = document.getElementById("dz-app").checked;
+          const glos = document.getElementById("dz-glos").checked;
+          const status = tier === "restricted_raw_pii" ? "DENIED_RESTRICTED_PII_POLICY" : !app ? "DENIED_SUBSCRIPTION_NOT_APPROVED" : !glos ? "DENIED_MISSING_GLOSSARY_METADATA" : "GRANTED_SUBSCRIPTION_ACCESS";
+          outEl.textContent = JSON.stringify({ mode: "SIMULATED_DATAZONE_V2_MESH", classification_tier: tier, grant_issued: status === "GRANTED_SUBSCRIPTION_ACCESS", status }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="dz1">Evaluate Subscription</button><button class="danger" id="dz2">Negative: Shadow Agent</button><button class="danger" id="dz3">Negative: Raw PII Table</button>`;
+        document.getElementById("dz1").onclick = run;
+        document.getElementById("dz2").onclick = () => { document.getElementById("dz-tier").value = "curated_deidentified"; document.getElementById("dz-app").checked = false; run(); };
+        document.getElementById("dz3").onclick = () => { document.getElementById("dz-tier").value = "restricted_raw_pii"; document.getElementById("dz-app").checked = true; run(); };
+        run();
+      }
     }
   ];
 
@@ -772,7 +862,10 @@
     "dsql-cdc-iceberg-stream": { src: "Aurora DSQL Trade Commit", ctrl: "AWS::DSQL::Stream -> Kinesis -> Filter", svc: "S3 Tables PutRows (TablePolicy)", allow: "Clean / Wash Trade Audited", deny: "Corrupt Envelope Quarantined" },
     "agentcore-browser-online-eval": { src: "Supplier Fare Audit", ctrl: "BrowserCustom (Signed) + OnlineEval", svc: "CodeBased Evaluator + CW Logs", allow: "Score 1.0 (Signed, $0 Fee)", deny: "Score 0.0 (Drip Fee / Phish)" },
     "agentcore-gateway-traffic-governance": { src: "Multi-Tenant Tool Call", ctrl: "GatewayRateLimit + Cedar ENFORCE", svc: "WorkloadIdentity + RuntimeEndpoint", allow: "200 Allowed (<=30 RPM, <=$250)", deny: "429 Throttled / -32002 Deny" },
-    "entity-resolution-patient-dedup": { src: "Clinic Intake Records", ctrl: "EntityResolution RULE_MATCHING", svc: "Hashed Schema + S3 Tables MPI", allow: "Duplicates Merged (1 MPI ID)", deny: "Same-Name Collision Separated" }
+    "entity-resolution-patient-dedup": { src: "Clinic Intake Records", ctrl: "EntityResolution RULE_MATCHING", svc: "Hashed Schema + S3 Tables MPI", allow: "Duplicates Merged (1 MPI ID)", deny: "Same-Name Collision Separated" },
+    "agentcore-gateway-rules-oauth": { src: "Wealth Advisor MCP Call", ctrl: "GatewayRule + ConfigBundle + OAuth2", svc: "Circuit Breaker + Lambda Target", allow: "/wealth/* Routed w/ OAuth2", deny: "No OAuth2 / /admin Blocked" },
+    "clean-rooms-ml-id-mapping": { src: "Cross-Publisher Cohorts", ctrl: "Incremental ID Map + CleanRoomsML", svc: "AnalysisTemplate (k>=25) + Dataset", allow: "Privacy-Safe Lookalike Scored", deny: "Small Seed / Raw ID Blocked" },
+    "datazone-unified-governance": { src: "AI Copilot Data Request", ctrl: "DataZone V2 DomainUnit + PolicyGrant", svc: "Curated Glue/S3 Data Product", allow: "Approved Subscription Granted", deny: "Shadow Agent / Raw PII Denied" }
   };
 
   function renderArchSvg(slug) {
@@ -815,6 +908,168 @@
     `;
   }
 
+  let activeGraphView = "flow";
+  let liveStudioConnected = false;
+  const graphCache = {};
+
+  function escSvg(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function renderCfnGraphSvg(graph) {
+    const cols = [
+      { key: "ai_control", label: "AI & AGENT CONTROL", stroke: "var(--accent)", fill: "var(--svg-ctrl-fill)" },
+      { key: "data_plane", label: "STORAGE & DATA PLANE", stroke: "var(--ok)", fill: "var(--svg-ok-fill)" },
+      { key: "compute_ops", label: "COMPUTE & OPS", stroke: "var(--svg-node-stroke)", fill: "var(--svg-node-fill)" },
+      { key: "security_iam", label: "SECURITY & IAM", stroke: "var(--aws-amber)", fill: "var(--aws-amber-soft)" }
+    ];
+    const grouped = { ai_control: [], data_plane: [], compute_ops: [], security_iam: [] };
+    (graph.nodes || []).forEach((n) => {
+      const bucket = grouped[n.category] ? n.category : "compute_ops";
+      grouped[bucket].push(n);
+    });
+    const activeCols = cols.filter((c) => grouped[c.key].length > 0);
+    const colW = 212;
+    const gapX = 20;
+    const nodeH = 44;
+    const gapY = 10;
+    const padX = 16;
+    const padTop = 36;
+    const maxRows = Math.max(1, ...activeCols.map((c) => grouped[c.key].length));
+    const svgW = Math.max(880, padX * 2 + activeCols.length * colW + Math.max(0, activeCols.length - 1) * gapX);
+    const svgH = Math.max(200, padTop + maxRows * (nodeH + gapY) + 18);
+    const pos = {};
+    const nodeMap = {};
+
+    const headers = activeCols.map((c, ci) => {
+      const x = padX + ci * (colW + gapX);
+      grouped[c.key].forEach((n, ri) => {
+        const y = padTop + ri * (nodeH + gapY);
+        pos[n.id] = { x, y, cx: x + colW / 2, cy: y + nodeH / 2, w: colW, h: nodeH, col: ci };
+        nodeMap[n.id] = n;
+      });
+      return `<text x="${x + 4}" y="22" font-size="9.5" font-weight="700" fill="var(--svg-muted)" letter-spacing="0.04em">${c.label} (${grouped[c.key].length})</text>`;
+    }).join("");
+
+    const edgesSvg = (graph.edges || []).map((e) => {
+      const a = pos[e.source];
+      const b = pos[e.target];
+      if (!a || !b) return "";
+      const x1 = a.col < b.col ? a.x + a.w : (a.col > b.col ? a.x : a.x + a.w);
+      const x2 = a.col < b.col ? b.x : (a.col > b.col ? b.x + b.w : b.x + b.w);
+      const dx = a.col === b.col ? 26 : (x2 - x1) * 0.45;
+      const d = a.col === b.col
+        ? `M ${x1} ${a.cy} C ${x1 + dx} ${a.cy}, ${x2 + dx} ${b.cy}, ${x2} ${b.cy}`
+        : `M ${x1} ${a.cy} C ${x1 + dx} ${a.cy}, ${x2 - dx} ${b.cy}, ${x2} ${b.cy}`;
+      const dash = e.kind === "DependsOn" ? ' stroke-dasharray="4,3"' : "";
+      return `<path d="${d}" fill="none" stroke="var(--svg-node-stroke)" stroke-opacity="0.58" stroke-width="1.35"${dash} marker-end="url(#cfn-arrow)"/>`;
+    }).join("");
+
+    const nodesSvg = activeCols.map((c) => grouped[c.key].map((n) => {
+      const p = pos[n.id];
+      const shortType = n.type.replace(/^AWS::/, "");
+      const labelId = n.id.length > 24 ? n.id.slice(0, 23) + "…" : n.id;
+      const labelType = shortType.length > 29 ? shortType.slice(0, 28) + "…" : shortType;
+      const badge = n.billable
+        ? `<rect x="${p.x + p.w - 22}" y="${p.y + 5}" width="17" height="14" rx="3" fill="var(--aws-amber)"/><text x="${p.x + p.w - 13.5}" y="${p.y + 15.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#11161d">$</text>`
+        : "";
+      return `
+        <g class="cfn-node-group" data-node-id="${escSvg(n.id)}">
+          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="6" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.4"/>
+          ${badge}
+          <text x="${p.x + 8}" y="${p.y + 17}" font-size="10.5" font-weight="700" fill="var(--svg-ink)">${escSvg(labelId)}</text>
+          <text x="${p.x + 8}" y="${p.y + 33}" font-size="9" fill="var(--svg-muted)">${escSvg(labelType)}</text>
+        </g>
+      `;
+    }).join("")).join("");
+
+    return {
+      svg: `
+        <svg viewBox="0 0 ${svgW} ${svgH}" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">
+          <defs>
+            <marker id="cfn-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--svg-node-stroke)" />
+            </marker>
+          </defs>
+          ${headers}
+          ${edgesSvg}
+          ${nodesSvg}
+        </svg>
+      `,
+      nodeMap
+    };
+  }
+
+  async function renderArchitectureCard() {
+    const svgEl = document.getElementById("arch-svg");
+    const detailEl = document.getElementById("cfn-graph-detail");
+    const btnFlow = document.getElementById("tab-flow-svg");
+    const btnCfn = document.getElementById("tab-cfn-svg");
+    if (btnFlow) {
+      btnFlow.classList.toggle("active", activeGraphView === "flow");
+      btnFlow.setAttribute("aria-selected", String(activeGraphView === "flow"));
+    }
+    if (btnCfn) {
+      btnCfn.classList.toggle("active", activeGraphView === "graph");
+      btnCfn.setAttribute("aria-selected", String(activeGraphView === "graph"));
+    }
+
+    if (activeGraphView === "flow") {
+      svgEl.innerHTML = renderArchSvg(current.slug);
+      if (detailEl) detailEl.hidden = true;
+      return;
+    }
+
+    let graph = graphCache[current.slug];
+    if (!graph && window.location.protocol !== "file:") {
+      try {
+        const resp = await fetch(`/api/lab/${current.slug}/graph`, { cache: "no-store" });
+        if (resp.ok) {
+          graph = await resp.json();
+          graphCache[current.slug] = graph;
+        }
+      } catch (_err) {
+        graph = null;
+      }
+    }
+
+    if (!graph) {
+      // Static fallback graph synthesized from declared cfnTypes
+      const synthNodes = current.cfnTypes.map((t, idx) => ({
+        id: `Resource${idx + 1}`,
+        type: t.split(" ")[0],
+        category: t.includes("IAM") ? "security_iam" : (t.includes("S3") || t.includes("DSQL") || t.includes("Dynamo") || t.includes("CleanRooms") || t.includes("Glue") ? "data_plane" : (t.includes("Lambda") ? "compute_ops" : "ai_control")),
+        billable: !t.includes("Policy") && !t.includes("Namespace"),
+        service: t,
+        unit: "Start make serve-catalog for exact YAML dependency edges"
+      }));
+      graph = { template: `labs/${current.slug}/infra/template.yaml`, node_count: synthNodes.length, edge_count: 0, billable_node_count: synthNodes.filter((n) => n.billable).length, nodes: synthNodes, edges: [] };
+    }
+
+    const rendered = renderCfnGraphSvg(graph);
+    svgEl.innerHTML = rendered.svg;
+    if (detailEl) {
+      detailEl.hidden = false;
+      detailEl.innerHTML = `<span><strong>${escSvg(graph.template)}</strong> · ${graph.node_count} CloudFormation resources · ${graph.edge_count} real dependency edges · ${graph.billable_node_count} billable ($) nodes</span><span id="cfn-node-inspector">Click any node to inspect service &amp; billing unit</span>`;
+    }
+    svgEl.querySelectorAll(".cfn-node-group").forEach((g) => {
+      g.addEventListener("click", () => {
+        const node = rendered.nodeMap[g.dataset.nodeId];
+        const insp = document.getElementById("cfn-node-inspector");
+        if (node && insp) {
+          const outCount = (graph.edges || []).filter((e) => e.source === node.id).length;
+          const inCount = (graph.edges || []).filter((e) => e.target === node.id).length;
+          insp.innerHTML = `<strong>${escSvg(node.id)}</strong> (${escSvg(node.type)}) · ${escSvg(node.unit)} · refs: ${outCount} out / ${inCount} in`;
+        }
+      });
+    });
+  }
+
+  const tabFlowBtn = document.getElementById("tab-flow-svg");
+  const tabCfnBtn = document.getElementById("tab-cfn-svg");
+  if (tabFlowBtn) tabFlowBtn.onclick = () => { activeGraphView = "flow"; renderArchitectureCard(); };
+  if (tabCfnBtn) tabCfnBtn.onclick = () => { activeGraphView = "graph"; renderArchitectureCard(); };
+
   function selectLab(slug) {
     current = LABS.find((l) => l.slug === slug) || LABS[0];
     document.querySelectorAll("#lab-nav button").forEach((b) => b.classList.toggle("active", b.dataset.slug === current.slug));
@@ -822,7 +1077,7 @@
     document.getElementById("lab-tier").textContent = current.tier;
     document.getElementById("lab-title").textContent = current.title;
     document.getElementById("lab-scenario").textContent = current.scenario;
-    document.getElementById("arch-svg").innerHTML = renderArchSvg(current.slug);
+    renderArchitectureCard();
 
     const links = [];
     if (current.dedicatedPreview) links.push(`<a class="primary" href="${current.dedicatedPreview}">Open Dedicated Preview</a>`);
@@ -893,6 +1148,7 @@
     });
   }
 
+  if (qs.get("view") === "graph") activeGraphView = "graph";
   selectLab(qs.get("lab") || LABS[0].slug);
 
   // Auto-detect Live Local Python Architecture Studio backend (tools/lab_ctl.py serve-catalog)
@@ -976,6 +1232,9 @@
 
       document.getElementById("btn-live-graph").onclick = async () => {
         const res = await callStudio(`/api/lab/${current.slug}/graph`);
+        if (res.ok) graphCache[current.slug] = res.data;
+        activeGraphView = "graph";
+        renderArchitectureCard();
         studioOut.textContent = JSON.stringify(res.data, null, 2);
       };
 

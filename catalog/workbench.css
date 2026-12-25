@@ -588,3 +588,43 @@ body {
   justify-content: space-between;
   gap: 0.5rem;
 }
+
+/* Interactive CFN Graph Tabs & Inspector */
+.graph-tabs {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.graph-tabs button {
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.24rem 0.6rem;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-alt);
+  color: var(--ink);
+  cursor: pointer;
+}
+.graph-tabs button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.cfn-graph-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.cfn-graph-meta strong { color: var(--ink); }
+.cfn-node-group { cursor: pointer; }
+.cfn-node-group:hover rect { stroke-width: 2.4; }

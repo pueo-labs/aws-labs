@@ -1,0 +1,239 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-labs / datazone-unified-governance (v0.1.0): Amazon DataZone V2 / SageMaker
+  Unified Studio Domain, DomainUnit, Project, and PolicyGrant governing regulated
+  Glue/S3 data products for downstream AI consumers. Synthetic fixtures only.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,18}$"
+    Default: "DzGov01"
+  BucketSuffix:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,16}$"
+    Default: "dzgov01"
+  RegionPin:
+    Type: String
+    Default: "us-west-2"
+    AllowedValues: ["us-west-2", "us-east-1"]
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+
+Rules:
+  AssertRegionPin:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", !Ref RegionPin]
+        AssertDescription: "Stack region must match RegionPin."
+      - Assert: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+        AssertDescription: "Explicit sandbox confirmation required."
+
+Resources:
+  DataProductBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "awslabs-dzgov-${BucketSuffix}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireDataProductFixtures
+            Status: Enabled
+            ExpirationInDays: 1
+
+  DataProductBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataProductBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt DataProductBucket.Arn
+              - !Sub "${DataProductBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  DataProductGlueDb:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "awslabs_dzgov_${BucketSuffix}"
+        Description: "Synthetic regulated credit risk data product database."
+
+  CreditRiskGlueTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref DataProductGlueDb
+      TableInput:
+        Name: "curated_credit_features"
+        TableType: EXTERNAL_TABLE
+        StorageDescriptor:
+          Location: !Sub "s3://${DataProductBucket}/curated/"
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+          Columns:
+            - Name: portfolio_segment
+              Type: string
+            - Name: loss_ratio_bps
+              Type: int
+            - Name: classification_tier
+              Type: string
+
+  DataZoneDomainRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: datazone.amazonaws.com
+            Action:
+              - sts:AssumeRole
+              - sts:TagSession
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: DataZoneDomainLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetTables
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/${DataProductGlueDb}"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${DataProductGlueDb}/${CreditRiskGlueTable}"
+
+  UnifiedStudioDomain:
+    Type: AWS::DataZone::Domain
+    DependsOn: DataProductBucketPolicy
+    Properties:
+      Name: !Sub "AegisMeshDomain-${RunId}"
+      Description: "Amazon DataZone V2 / SageMaker Unified Studio governance domain."
+      DomainVersion: V2
+      DomainExecutionRole: !GetAtt DataZoneDomainRole.Arn
+      ServiceRole: !GetAtt DataZoneDomainRole.Arn
+      SingleSignOn:
+        Type: DISABLED
+
+  RiskAnalyticsDomainUnit:
+    Type: AWS::DataZone::DomainUnit
+    Properties:
+      DomainIdentifier: !GetAtt UnifiedStudioDomain.Id
+      ParentDomainUnitIdentifier: !GetAtt UnifiedStudioDomain.RootDomainUnitId
+      Name: "RiskAnalytics"
+      Description: "Domain unit governing curated credit risk data products."
+
+  ConsumerAiProject:
+    Type: AWS::DataZone::Project
+    Properties:
+      DomainIdentifier: !GetAtt UnifiedStudioDomain.Id
+      DomainUnitId: !GetAtt RiskAnalyticsDomainUnit.Id
+      Name: !Sub "CreditCopilotConsumer-${RunId}"
+      Description: "Downstream AI project requiring explicit subscription approval."
+
+  DomainUnitCreateProjectPolicy:
+    Type: AWS::DataZone::PolicyGrant
+    Properties:
+      DomainIdentifier: !GetAtt UnifiedStudioDomain.Id
+      EntityIdentifier: !GetAtt RiskAnalyticsDomainUnit.Id
+      EntityType: DOMAIN_UNIT
+      PolicyType: CREATE_PROJECT
+      Principal:
+        Project:
+          ProjectIdentifier: !GetAtt ConsumerAiProject.Id
+      Detail:
+        CreateProject:
+          IncludeChildDomainUnits: false
+
+  GovLambdaLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/awslabs-dzgov-${RunId}"
+      RetentionInDays: 7
+
+  GovLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: GovLambdaLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - datazone:GetDomain
+                  - datazone:GetProject
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${GovLambdaLogGroup.Arn}:*"
+
+  GovLambda:
+    Type: AWS::Lambda::Function
+    DependsOn: GovLambdaLogGroup
+    Properties:
+      FunctionName: !Sub "awslabs-dzgov-${RunId}"
+      Runtime: python3.12
+      Handler: mesh_governor.lambda_handler
+      Role: !GetAtt GovLambdaRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          DATAZONE_DOMAIN_ID: !GetAtt UnifiedStudioDomain.Id
+          CONSUMER_PROJECT_ID: !GetAtt ConsumerAiProject.Id
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "bootstrap_placeholder"}
+
+Outputs:
+  DomainId:
+    Value: !GetAtt UnifiedStudioDomain.Id
+  DomainArn:
+    Value: !GetAtt UnifiedStudioDomain.Arn
+  DomainUnitId:
+    Value: !GetAtt RiskAnalyticsDomainUnit.Id
+  ProjectId:
+    Value: !GetAtt ConsumerAiProject.Id
+  GovLambdaName:
+    Value: !Ref GovLambda

@@ -172,7 +172,7 @@
       </a>
       <span class="proto-tag">Open-Source Prototype</span>
       <nav class="topbar-nav" aria-label="Primary navigation">
-        <a href="./index.html" class="active">Catalog (20)</a>
+        <a href="./index.html" class="active">Catalog (23)</a>
         <a href="./workbench.html">Workbench</a>
         <a href="../docs/WAF_EXPERT_REVIEW.md">WAF Review</a>
       </nav>
@@ -209,7 +209,7 @@
         <p>Frugal, schema-verified CloudFormation prototypes and composed pilot blueprints across realistic fictional industries. Validate architectures, positive/negative security controls, and TCO tradeoffs locally at $0.00 AWS spend before authorizing a sandbox deploy.</p>
       </div>
       <div class="hero-stats" aria-label="Library summary metrics">
-        <div class="stat-box"><strong>20</strong><span>Labs</span></div>
+        <div class="stat-box"><strong>23</strong><span>Labs</span></div>
         <div class="stat-box"><strong>14</strong><span>WAF Rules</span></div>
         <div class="stat-box"><strong>$0.00</strong><span>Offline Run</span></div>
       </div>
@@ -217,10 +217,10 @@
 
     <div class="toolbar">
       <div class="filters" role="group" aria-label="Filter labs by category">
-        <button type="button" class="active" data-cat="all">All (20)</button>
-        <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (8)</button>
+        <button type="button" class="active" data-cat="all">All (23)</button>
+        <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (9)</button>
         <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (5)</button>
-        <button type="button" data-cat="data">AI-Native Storage &amp; Data (7)</button>
+        <button type="button" data-cat="data">AI-Native Storage &amp; Data (9)</button>
       </div>
       <input type="search" id="cat-search" class="cat-search" placeholder="Search services, industries..." aria-label="Search labs" />
     </div>
@@ -350,6 +350,36 @@
           services: "Entity Resolution SchemaMapping (Hashed PII) + MatchingWorkflow, Glue Table, S3 Tables Policy",
           cost: "~$0.009/run · $0.00/day idle",
           readme: "../labs/entity-resolution-patient-dedup/README.md"
+        },
+        {
+          slug: "agentcore-gateway-rules-oauth",
+          title: "AgentCore Gateway Rules, Configuration Bundles & OAuth2 Provider",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-25)",
+          industry: "B2B Wealth Advisory & Regulated Partner Integrations",
+          services: "AgentCore GatewayRule (circuit breaker), ConfigurationBundle, OAuth2CredentialProvider",
+          cost: "~$0.003/run · $0.00/day idle",
+          readme: "../labs/agentcore-gateway-rules-oauth/README.md"
+        },
+        {
+          slug: "clean-rooms-ml-id-mapping",
+          title: "AWS Clean Rooms ML & Incremental ID Mapping (Entity Resolution)",
+          cat: "data",
+          tier: "Offline validated (2026-12-25)",
+          industry: "Retail Media Lookalike Modeling & Privacy Attribution",
+          services: "Clean Rooms IdMappingTable + AnalysisTemplate, Entity Resolution IdMappingWorkflow, CleanRoomsML TrainingDataset",
+          cost: "~$0.049/run · $0.00/day idle",
+          readme: "../labs/clean-rooms-ml-id-mapping/README.md"
+        },
+        {
+          slug: "datazone-unified-governance",
+          title: "Amazon DataZone V2 / SageMaker Unified Studio: Data Mesh Governance",
+          cat: "data",
+          tier: "Offline validated (2026-12-25)",
+          industry: "Enterprise Data Mesh & AI Governance",
+          services: "DataZone V2 Domain, DomainUnit, Project, PolicyGrant, Glue Data Product",
+          cost: "~$0.006/run · $0.00/day idle",
+          readme: "../labs/datazone-unified-governance/README.md"
         },
         {
           slug: "s3-vectors-rag",

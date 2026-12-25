@@ -1,0 +1,26 @@
+[
+  {
+    "request_id": "SUB-001",
+    "consumer_project": "CreditCopilotConsumer",
+    "asset_name": "curated_credit_features",
+    "classification_tier": "curated_deidentified",
+    "subscription_approved": true,
+    "glossary_terms_attached": true
+  },
+  {
+    "request_id": "SUB-002",
+    "consumer_project": "UnapprovedShadowAgent",
+    "asset_name": "curated_credit_features",
+    "classification_tier": "curated_deidentified",
+    "subscription_approved": false,
+    "glossary_terms_attached": true
+  },
+  {
+    "request_id": "SUB-003",
+    "consumer_project": "CreditCopilotConsumer",
+    "asset_name": "raw_unmasked_ssn_dump",
+    "classification_tier": "restricted_raw_pii",
+    "subscription_approved": true,
+    "glossary_terms_attached": false
+  }
+]

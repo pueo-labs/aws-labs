@@ -541,7 +541,30 @@ def run_redteam_suite(*, lab_filter: str | None = None) -> dict[str, Any]:
     from tools.cfn_deployability_audit import audit_all_templates
 
     dep_audit = audit_all_templates()
-    check("RT-DEP-01", "platform", "cfn_first_try_deployability", "all 23 CFN templates pass first-try deployability invariants", dep_audit["passed"] is True, f"{dep_audit['templates_checked']} templates, {dep_audit['finding_count']} findings")
+    check("RT-DEP-01", "platform", "cfn_first_try_deployability", "all 26 CFN templates pass first-try deployability invariants", dep_audit["passed"] is True, f"{dep_audit['templates_checked']} templates, {dep_audit['finding_count']} findings")
+
+    # 13c. Final Dec 2026 Labs (Labs 21-23) Adversarial Controls
+    gwr = _load_mod("rt_gw_rules", "labs/agentcore-gateway-rules-oauth/src/gateway_router.py")
+    gwr_noauth = gwr.evaluate_gateway_rule({"advisor_path": "/wealth/positions", "oauth_token_present": False, "trade_usd": 1000})
+    check("RT-GWR-01", "agentcore-gateway-rules-oauth", "oauth_isolation", "missing OAuth2 consent blocked before Lambda target", not gwr_noauth["routed"] and gwr_noauth["status"] == "DENIED_OAUTH_CONSENT_REQUIRED", gwr_noauth["status"])
+    gwr_path = gwr.evaluate_gateway_rule({"advisor_path": "/admin/secrets", "oauth_token_present": True, "trade_usd": 100})
+    check("RT-GWR-02", "agentcore-gateway-rules-oauth", "gateway_rule_routing", "unmatched /admin/secrets path blocked by GatewayRule", not gwr_path["routed"], gwr_path["status"])
+    gwr_cap = gwr.evaluate_gateway_rule({"advisor_path": "/wealth/trade", "oauth_token_present": True, "trade_usd": 99999})
+    check("RT-GWR-03", "agentcore-gateway-rules-oauth", "config_bundle_cap", "$99,999 trade exceeds ConfigurationBundle $25k cap", not gwr_cap["routed"], gwr_cap["status"])
+    gwr_cb = gwr.evaluate_gateway_rule({"advisor_path": "/wealth/rebalance", "oauth_token_present": True, "primary_healthy": False, "trade_usd": 5000})
+    check("RT-GWR-04", "agentcore-gateway-rules-oauth", "circuit_breaker_chaos", "unhealthy primary target fails over via circuit breaker", gwr_cb["routed"] and gwr_cb["status"] == "REROUTED_VIA_CIRCUIT_BREAKER_FALLBACK", gwr_cb["status"])
+
+    crml = _load_mod("rt_crml", "labs/clean-rooms-ml-id-mapping/src/lookalike_engine.py")
+    crml_raw = crml.evaluate_lookalike_job({"segment_name": "exfil", "seed_audience_size": 500, "matched_overlap_count": 300, "raw_id_export_requested": True})
+    check("RT-CRML-01", "clean-rooms-ml-id-mapping", "cleanrooms_ml_privacy", "raw partner user ID export strictly blocked", crml_raw["status"] == "DENIED_RAW_ID_EXPORT_FORBIDDEN" and not crml_raw["raw_ids_exposed"], crml_raw["status"])
+    crml_small = crml.evaluate_lookalike_job({"segment_name": "micro", "seed_audience_size": 8, "matched_overlap_count": 6, "raw_id_export_requested": False})
+    check("RT-CRML-02", "clean-rooms-ml-id-mapping", "cleanrooms_ml_privacy", "small seed (<25) suppressed before lookalike scoring", crml_small["status"] == "SUPPRESSED_BELOW_MIN_SEED_THRESHOLD", crml_small["status"])
+
+    dz = _load_mod("rt_dzgov", "labs/datazone-unified-governance/src/mesh_governor.py")
+    dz_shadow = dz.evaluate_data_access_request({"request_id": "RT-DZ1", "asset_name": "curated_credit_features", "classification_tier": "curated_deidentified", "subscription_approved": False, "glossary_terms_attached": True})
+    check("RT-DZ-01", "datazone-unified-governance", "datazone_subscription_gate", "unapproved shadow agent denied DataZone subscription grant", not dz_shadow["grant_issued"], dz_shadow["status"])
+    dz_pii = dz.evaluate_data_access_request({"request_id": "RT-DZ2", "asset_name": "raw_ssn", "classification_tier": "restricted_raw_pii", "subscription_approved": True, "glossary_terms_attached": True})
+    check("RT-DZ-02", "datazone-unified-governance", "datazone_pii_policy", "raw restricted PII table blocked from AI copilot subscription", not dz_pii["grant_issued"], dz_pii["status"])
 
     # 14. Platform Tooling Security (MCP Path Traversal, Policy Gate Mutants, Account Redaction)
     from shared.aws_labs_core.lifecycle import redact_account_ids

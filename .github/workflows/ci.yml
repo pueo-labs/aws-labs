@@ -40,19 +40,19 @@ jobs:
           test -z "${AWS_SECRET_ACCESS_KEY:-}"
           test -z "${AWS_SESSION_TOKEN:-}"
 
-      - name: Run full pytest suite (20 labs, modules, 13-tool MCP, 14-rule WAF gate, Studio & TCO APIs, Stubber, moto CFN)
+      - name: Run full pytest suite (23 labs, modules, 13-tool MCP, 14-rule WAF gate, Studio & TCO APIs, Stubber, moto CFN)
         run: pytest -v
 
-      - name: Run First-Try CloudFormation Deployability Auditor (all 23 templates)
+      - name: Run First-Try CloudFormation Deployability Auditor (all 26 templates)
         run: python tools/cfn_deployability_audit.py
 
       - name: Run repo-wide Cedar policy equivalence & boundary proofs (all 5 Cedar labs)
         run: python tools/prove_all_cedar.py
 
-      - name: Run 68-vector Adversarial Red-Team & Chaos Resilience Suite ($0 AWS spend)
+      - name: Run 76-vector Adversarial Red-Team & Chaos Resilience Suite ($0 AWS spend)
         run: python tools/redteam_suite.py
 
-      - name: Run offline validation across all 20 labs via unified control plane
+      - name: Run offline validation across all 23 labs via unified control plane
         run: python tools/lab_ctl.py validate-all --run-id CiRun01
 
       - name: Run 14-rule WAF Policy-as-Code, FinOps, Cost-Model & SARIF 2.1.0 gate

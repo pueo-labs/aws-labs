@@ -1,0 +1,375 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-labs / clean-rooms-ml-id-mapping (v0.1.0): AWS Clean Rooms Collaboration +
+  AnalysisTemplate + IdNamespaceAssociation + IdMappingTable + Entity Resolution
+  IdNamespace/IdMappingWorkflow + Clean Rooms ML TrainingDataset. Synthetic fixtures only.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,18}$"
+    Default: "CrMl01"
+  BucketSuffix:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,16}$"
+    Default: "crml01"
+  RegionPin:
+    Type: String
+    Default: "us-west-2"
+    AllowedValues: ["us-west-2", "us-east-1"]
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+
+Rules:
+  AssertRegionPin:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", !Ref RegionPin]
+        AssertDescription: "Stack region must match RegionPin."
+      - Assert: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+        AssertDescription: "Explicit sandbox confirmation required."
+
+Resources:
+  MediaDataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "awslabs-crml-${BucketSuffix}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireMediaFixtures
+            Status: Enabled
+            ExpirationInDays: 1
+
+  MediaDataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref MediaDataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt MediaDataBucket.Arn
+              - !Sub "${MediaDataBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  MediaGlueDb:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "awslabs_crml_${BucketSuffix}"
+        Description: "Synthetic hashed-ID retail media interactions catalog."
+
+  InteractionsGlueTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref MediaGlueDb
+      TableInput:
+        Name: "publisher_interactions"
+        TableType: EXTERNAL_TABLE
+        StorageDescriptor:
+          Location: !Sub "s3://${MediaDataBucket}/interactions/"
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+          Columns:
+            - Name: user_id_sha256
+              Type: string
+            - Name: item_category
+              Type: string
+            - Name: event_timestamp
+              Type: string
+
+  IdMappingSchema:
+    Type: AWS::EntityResolution::SchemaMapping
+    Properties:
+      SchemaName: !Sub "HarborMediaSchema_${RunId}"
+      MappedInputFields:
+        - FieldName: user_id_sha256
+          Type: UNIQUE_ID
+        - FieldName: item_category
+          Type: STRING
+
+  EntityResolutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: entityresolution.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: IdMappingLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/${MediaGlueDb}"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${MediaGlueDb}/${InteractionsGlueTable}"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                  - s3:PutObject
+                Resource:
+                  - !GetAtt MediaDataBucket.Arn
+                  - !Sub "${MediaDataBucket.Arn}/*"
+
+  SourceIdNamespace:
+    Type: AWS::EntityResolution::IdNamespace
+    Properties:
+      IdNamespaceName: !Sub "HarborSourceNs_${RunId}"
+      Type: SOURCE
+      RoleArn: !GetAtt EntityResolutionRole.Arn
+      InputSourceConfig:
+        - InputSourceARN: !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${MediaGlueDb}/${InteractionsGlueTable}"
+          SchemaName: !Ref IdMappingSchema
+      IdMappingWorkflowProperties:
+        - IdMappingType: RULE_BASED
+          RuleBasedProperties:
+            AttributeMatchingModel: ONE_TO_ONE
+            RecordMatchingModels:
+              - ONE_SOURCE_TO_ONE_TARGET
+            RuleDefinitionTypes:
+              - SOURCE
+            Rules:
+              - RuleName: ExactHashedId
+                MatchingKeys:
+                  - user_id_sha256
+
+  TargetIdNamespace:
+    Type: AWS::EntityResolution::IdNamespace
+    Properties:
+      IdNamespaceName: !Sub "LoomTargetNs_${RunId}"
+      Type: TARGET
+      IdMappingWorkflowProperties:
+        - IdMappingType: RULE_BASED
+          RuleBasedProperties:
+            AttributeMatchingModel: ONE_TO_ONE
+            RecordMatchingModels:
+              - ONE_SOURCE_TO_ONE_TARGET
+            RuleDefinitionTypes:
+              - TARGET
+
+  IncrementalIdMappingWorkflow:
+    Type: AWS::EntityResolution::IdMappingWorkflow
+    DependsOn: MediaDataBucketPolicy
+    Properties:
+      WorkflowName: !Sub "HarborLoomIdMap_${RunId}"
+      RoleArn: !GetAtt EntityResolutionRole.Arn
+      InputSourceConfig:
+        - InputSourceARN: !GetAtt SourceIdNamespace.IdNamespaceArn
+          Type: SOURCE
+        - InputSourceARN: !GetAtt TargetIdNamespace.IdNamespaceArn
+          Type: TARGET
+      IdMappingTechniques:
+        IdMappingType: RULE_BASED
+        RuleBasedProperties:
+          AttributeMatchingModel: ONE_TO_ONE
+          RecordMatchingModel: ONE_SOURCE_TO_ONE_TARGET
+          RuleDefinitionType: SOURCE
+          Rules:
+            - RuleName: ExactHashedId
+              MatchingKeys:
+                - user_id_sha256
+
+  MediaCollaboration:
+    Type: AWS::CleanRooms::Collaboration
+    Properties:
+      Name: !Sub "HarborLoomCollab-${RunId}"
+      Description: "Privacy-preserving retail media lookalike & incremental ID mapping collaboration."
+      CreatorDisplayName: HarborSyntheticPublisher
+      CreatorMemberAbilities:
+        - CAN_QUERY
+        - CAN_RECEIVE_RESULTS
+      QueryLogStatus: DISABLED
+
+  MediaMembership:
+    Type: AWS::CleanRooms::Membership
+    Properties:
+      CollaborationIdentifier: !GetAtt MediaCollaboration.CollaborationIdentifier
+      QueryLogStatus: DISABLED
+
+  SourceNamespaceAssociation:
+    Type: AWS::CleanRooms::IdNamespaceAssociation
+    Properties:
+      MembershipIdentifier: !GetAtt MediaMembership.MembershipIdentifier
+      Name: !Sub "harbor_src_assoc_${RunId}"
+      InputReferenceConfig:
+        InputReferenceArn: !GetAtt SourceIdNamespace.IdNamespaceArn
+        ManageResourcePolicies: true
+      IdMappingConfig:
+        AllowUseAsDimensionColumn: false
+
+  PartnerIdMappingTable:
+    Type: AWS::CleanRooms::IdMappingTable
+    DependsOn: SourceNamespaceAssociation
+    Properties:
+      MembershipIdentifier: !GetAtt MediaMembership.MembershipIdentifier
+      Name: !Sub "harbor_loom_idmap_${RunId}"
+      InputReferenceConfig:
+        InputReferenceArn: !GetAtt IncrementalIdMappingWorkflow.WorkflowArn
+        ManageResourcePolicies: true
+
+  OverlapAnalysisTemplate:
+    Type: AWS::CleanRooms::AnalysisTemplate
+    Properties:
+      MembershipIdentifier: !GetAtt MediaMembership.MembershipIdentifier
+      Name: !Sub "approved_overlap_agg_${RunId}"
+      Format: SQL
+      Source:
+        Text: "SELECT item_category, COUNT(DISTINCT user_id_sha256) AS matched_users FROM publisher_interactions GROUP BY item_category HAVING COUNT(DISTINCT user_id_sha256) >= 25"
+
+  CleanRoomsMlRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cleanrooms-ml.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: CleanRoomsMlDatasetLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/${MediaGlueDb}"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${MediaGlueDb}/${InteractionsGlueTable}"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt MediaDataBucket.Arn
+                  - !Sub "${MediaDataBucket.Arn}/*"
+
+  LookalikeTrainingDataset:
+    Type: AWS::CleanRoomsML::TrainingDataset
+    DependsOn:
+      - MediaDataBucketPolicy
+      - InteractionsGlueTable
+    Properties:
+      Name: !Sub "HarborLookalikeDataset_${RunId}"
+      Description: "Synthetic hashed interactions dataset for privacy-safe lookalike scoring."
+      RoleArn: !GetAtt CleanRoomsMlRole.Arn
+      TrainingData:
+        - Type: INTERACTIONS
+          InputConfig:
+            DataSource:
+              GlueDataSource:
+                CatalogId: !Ref AWS::AccountId
+                DatabaseName: !Ref MediaGlueDb
+                TableName: "publisher_interactions"
+            Schema:
+              - ColumnName: user_id_sha256
+                ColumnTypes:
+                  - USER_ID
+              - ColumnName: item_category
+                ColumnTypes:
+                  - ITEM_ID
+              - ColumnName: event_timestamp
+                ColumnTypes:
+                  - TIMESTAMP
+
+  MlEvaluatorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/awslabs-crml-${RunId}"
+      RetentionInDays: 7
+
+  MlEvaluatorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: MlEvaluatorLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${MlEvaluatorLogGroup.Arn}:*"
+
+  MlEvaluatorLambda:
+    Type: AWS::Lambda::Function
+    DependsOn: MlEvaluatorLogGroup
+    Properties:
+      FunctionName: !Sub "awslabs-crml-${RunId}"
+      Runtime: python3.12
+      Handler: lookalike_engine.lambda_handler
+      Role: !GetAtt MlEvaluatorRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          TRAINING_DATASET_ARN: !GetAtt LookalikeTrainingDataset.TrainingDatasetArn
+          ANALYSIS_TEMPLATE_ARN: !GetAtt OverlapAnalysisTemplate.Arn
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "bootstrap_placeholder"}
+
+Outputs:
+  CollaborationIdentifier:
+    Value: !GetAtt MediaCollaboration.CollaborationIdentifier
+  IdMappingTableArn:
+    Value: !GetAtt PartnerIdMappingTable.Arn
+  AnalysisTemplateArn:
+    Value: !GetAtt OverlapAnalysisTemplate.Arn
+  TrainingDatasetArn:
+    Value: !GetAtt LookalikeTrainingDataset.TrainingDatasetArn
+  MlEvaluatorLambdaName:
+    Value: !Ref MlEvaluatorLambda
