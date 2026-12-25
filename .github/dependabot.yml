@@ -3,27 +3,27 @@ updates:
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    open-pull-requests-limit: 1
     groups:
-      pip-minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
+      pip-all:
+        patterns:
+          - "*"
   - package-ecosystem: "pip"
     directory: "/labs/agentcore-member-services"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    open-pull-requests-limit: 1
     groups:
-      member-services-minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
+      member-services-all:
+        patterns:
+          - "*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "weekly"
+    open-pull-requests-limit: 1
     groups:
-      actions-minor-and-patch:
-        update-types:
-          - "minor"
-          - "patch"
+      actions-all:
+        patterns:
+          - "*"
