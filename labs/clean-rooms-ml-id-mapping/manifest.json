@@ -15,7 +15,7 @@
   "scenario": "Harbor & Loom Synthetic Media / Cross-Publisher Incremental ID Mapping & Privacy-Safe Lookalike Audience ML",
   "region_default": "us-west-2",
   "template": "infra/template.yaml",
-  "price_snapshot_date": "2026-12-24",
+  "price_snapshot_date": "2026-12-25",
   "estimate_target_usd": 0.16,
   "estimate_measured": false,
   "frugal_defaults": {

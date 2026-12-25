@@ -1,10 +1,10 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "region": "us-west-2",
-  "snapshot_date": "2026-12-24",
+  "snapshot_date": "2026-12-25",
   "max_age_days": 30,
   "currency": "USD",
-  "pricing_basis": "Public on-demand AWS list prices; $0.00 AWS spend in offline CI; no free-tier or promotional credits assumed.",
+  "pricing_basis": "Public on-demand AWS list prices verified against 2026-12-25 AWS offer index; $0.00 AWS spend in offline CI; no free-tier or promotional credits assumed; includes agent token-amplification headroom for demo budgets.",
   "resource_cost_catalog": {
     "AWS::ApiGatewayV2::Api": {
       "billable": true,
@@ -66,8 +66,9 @@
     "AWS::Bedrock::Guardrail": {
       "billable": true,
       "service": "Amazon Bedrock Guardrails",
-      "unit": "1,000 text units",
+      "unit": "1,000 text units ($0.15 standard filter up to $0.75 multi-policy)",
       "list_price_usd": 0.15,
+      "multi_policy_upper_usd": 0.75,
       "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
       "accepted_plan_keys": ["bedrock_guardrail_and_lambda", "bedrock_automated_reasoning_checks", "bedrock_guardrail"]
     },
@@ -141,9 +142,10 @@
     "AWS::BedrockAgentCore::Runtime": {
       "billable": true,
       "service": "Amazon Bedrock AgentCore Runtime",
-      "unit": "vCPU-hour active execution + $0.00945/GB-hour memory",
-      "list_price_usd": 0.0895,
-      "memory_gb_hour_usd": 0.00945,
+      "unit": "vCPU-hour active execution ($0.0895-$0.1505 vCPU-hr, CPU pauses on I/O wait) + $0.00945-$0.0199/GB-hr memory",
+      "list_price_usd": 0.1276,
+      "v2_x86_vcpu_hour_usd": 0.1505,
+      "memory_gb_hour_usd": 0.0169,
       "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
       "accepted_plan_keys": ["agentcore_runtime_microvm", "agentcore_runtime"]
     },

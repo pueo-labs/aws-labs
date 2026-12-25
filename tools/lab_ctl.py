@@ -277,6 +277,11 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
             pricing = json.loads(PRICING_PATH.read_text(encoding="utf-8"))
             self._send_json(200, pricing.get("tco_benchmarks") or {})
             return
+        if path == "/api/budgets":
+            from tools.budget_planner import build_all_budgets
+
+            self._send_json(200, build_all_budgets())
+            return
         if path.startswith("/api/lab/"):
             parts = path.strip("/").split("/")
             if len(parts) == 4 and parts[0] == "api" and parts[1] == "lab":
@@ -298,6 +303,11 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
                     from tools.cfn_graph import build_cfn_graph
 
                     self._send_json(200, build_cfn_graph(lab_dir / "infra" / "template.yaml"))
+                    return
+                if action == "budget":
+                    from tools.budget_planner import estimate_lab_budgets
+
+                    self._send_json(200, estimate_lab_budgets(lab_dir))
                     return
             self._send_json(404, {"error": f"Unknown API endpoint '{path}'"})
             return

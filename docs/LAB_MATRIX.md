@@ -9,7 +9,7 @@ Generated directly from each lab's `manifest.json`, `infra/template.yaml` SHA-25
 | [agentcore-code-interpreter](../labs/agentcore-code-interpreter/README.md) | Retail Merchandising & Demand Forecasting | `0.1.0` | `offline_validated` | 7 | `09880bbe0ff1` | `$0.0150` | `$0.00` | 2026-12-24 |
 | [agentcore-gateway-rules-oauth](../labs/agentcore-gateway-rules-oauth/README.md) | B2B Wealth Advisory & Regulated Partner Integrations | `0.1.0` | `offline_validated` | 10 | `e16b8de51b39` | `$0.0030` | `$0.00` | 2026-12-24 |
 | [agentcore-gateway-traffic-governance](../labs/agentcore-gateway-traffic-governance/README.md) | Telecom & Multi-Tenant B2B AI Platform Engineering | `0.1.0` | `offline_validated` | 17 | `8b3a31e78516` | `$0.0140` | `$0.00` | 2026-12-24 |
-| [agentcore-member-services](../labs/agentcore-member-services/README.md) | Financial Services / Credit Union | `0.4.0` | `live_verified` | 35 | `6c545407b7a4` | `$0.0365` | `$0.00` | 2026-12-24 |
+| [agentcore-member-services](../labs/agentcore-member-services/README.md) | Financial Services / Credit Union | `0.4.0` | `live_verified` | 35 | `6c545407b7a4` | `$0.0365` | `$0.00` | 2026-12-25 |
 | [aurora-dsql-ledger](../labs/aurora-dsql-ledger/README.md) | FinTech & Payment Clearing | `0.1.0` | `offline_validated` | 4 | `39ef308032cc` | `$0.0120` | `$0.00` | 2026-12-24 |
 | [bedrock-automated-reasoning](../labs/bedrock-automated-reasoning/README.md) | Insurance & Actuarial Underwriting | `0.1.0` | `offline_validated` | 7 | `3a50345bd8f6` | `$0.0080` | `$0.00` | 2026-12-24 |
 | [bedrock-data-automation](../labs/bedrock-data-automation/README.md) | Manufacturing QA & Commercial Property Claims | `0.1.0` | `offline_validated` | 8 | `4d85eb8373af` | `$0.0450` | `$0.00` | 2026-12-24 |

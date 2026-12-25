@@ -105,7 +105,8 @@ Detailed architecture, security governance, pricing methodology, and agent tooli
 | [docs/LIFECYCLE.md](docs/LIFECYCLE.md) | `Preview -> Plan -> Deploy -> Validate -> Destroy & verify` contract, sandbox guards, and 3-valued teardown (`unknown != clean`) |
 | [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) | 7 progressive-disclosure Agent Skills (`.agents/skills/` + references + evals), `v2.0.0` Claude Code & Antigravity plugins, 10-tool stdio MCP server, and `aws_docs.py` |
 | [docs/AWS_RADAR.md](docs/AWS_RADAR.md) | Live AWS What's New Data & AI launch tracking, `radar-diff` CFN coverage report, and `price-drift` auditing |
-| [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) | Auto-generated, zero-drift table of all 15 labs bound to `manifest.json`, `plan.py`, and template SHA-256 digests |
+| [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) | Auto-generated, zero-drift table of all 23 labs bound to `manifest.json`, `plan.py`, and template SHA-256 digests |
+| [docs/SANDBOX_BUDGET_GUIDE.md](docs/SANDBOX_BUDGET_GUIDE.md) | Live sandbox budget planner for all 23 labs (`10-min smoke` vs `1-hour live demo` vs `1-day workshop`, idle clock alerts, and recommended AWS Budgets caps) |
 | [modules/README.md](modules/README.md) | 3 reusable, fixture-free CloudFormation modules (`agentcore-policy-gateway`, `frugal-serverless-web-bff`, `frugal-s3-athena-workgroup`) |
 | [ROADMAP.md](ROADMAP.md) | Completed waves, watched AWS services, and evidence-tier graduation policy |
 

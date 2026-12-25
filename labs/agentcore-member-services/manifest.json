@@ -25,7 +25,7 @@
   "template": "infra/template.yaml",
   "webapp": "webapp/",
   "preview": "catalog/agentcore-member-services/",
-  "price_snapshot_date": "2026-12-24",
+  "price_snapshot_date": "2026-12-25",
   "estimate_target_usd": 1.0,
   "estimate_measured": false,
   "frugal_defaults": {

@@ -15,8 +15,8 @@
   "scenario": "Beacon Synthetic Mutual Insurance / Homeowners Windstorm & Flood Underwriting Verification",
   "region_default": "us-west-2",
   "template": "infra/template.yaml",
-  "price_snapshot_date": "2026-12-24",
-  "estimate_target_usd": 0.10,
+  "price_snapshot_date": "2026-12-25",
+  "estimate_target_usd": 0.1,
   "estimate_measured": false,
   "frugal_defaults": {
     "nat_gateway": false,

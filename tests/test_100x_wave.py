@@ -108,6 +108,12 @@ def test_studio_server_graph_redteam_and_advisor_endpoints() -> None:
             adv = json.loads(resp.read().decode("utf-8"))
         assert adv["primary_lab"] == "aurora-dsql-ledger"
         assert len(adv["contextual_addons"]) == 2
+
+        with urllib.request.urlopen(f"{base}/api/lab/regulated-claims-copilot/budget", timeout=10) as resp:
+            assert resp.status == 200
+            bud = json.loads(resp.read().decode("utf-8"))
+        assert bud["smoke_10m_usd"] < bud["live_demo_1h_usd"] < bud["workshop_1d_usd"]
+        assert bud["recommended_1d_budget_cap_usd"] >= 1.0
     finally:
         server.shutdown()
         server.server_close()
@@ -230,3 +236,19 @@ Resources:
         "ONLINE_EVAL_REF_VS_GETATT",
         "INVALID_S3TABLES_IAM_ACTION",
     }.issubset(checks)
+
+
+def test_sandbox_budget_planner_covers_all_23_labs_and_flags_kinesis_clock() -> None:
+    from tools.budget_planner import build_all_budgets
+
+    report = build_all_budgets()
+    assert report["free_tier_assumed"] is False
+    assert len(report["labs"]) == 23
+    by_slug = {x["slug"]: x for x in report["labs"]}
+    for lab in report["labs"]:
+        assert lab["smoke_10m_usd"] <= lab["live_demo_1h_usd"] <= lab["workshop_1d_usd"]
+        assert lab["recommended_1d_budget_cap_usd"] >= lab["workshop_1d_usd"]
+    # Kinesis ON_DEMAND hourly clock ($0.04/hr = $0.96/24h) must be flagged explicitly
+    assert by_slug["dsql-cdc-iceberg-stream"]["hourly_clock_warning"] is True
+    assert by_slug["dsql-cdc-iceberg-stream"]["idle_24h_if_forgotten_usd"] >= 0.95
+    assert by_slug["agentcore"]["hourly_clock_warning"] is False

@@ -101,12 +101,19 @@
 
         <section class="card">
           <div class="card-head">
-            <h2>4. List-Price Estimator (Unmeasured)</h2>
-            <span class="card-tag">SNAPSHOT 2026-12-24 · NO FREE TIER</span>
+            <h2>4. Sandbox Budget Estimator (10m / 1h / 1d)</h2>
+            <span class="card-tag">SNAPSHOT 2026-12-25 · NO FREE TIER</span>
           </div>
-          <p class="muted small-note">Public on-demand list prices before any free tier or promotional credits.</p>
+          <p class="muted small-note">Public on-demand list prices before any free tier, including 3x agent token headroom.</p>
           <div class="controls">
-            <label for="est-runs">Bounded sandbox runs:
+            <label for="est-scenario">Usage scenario:
+              <select id="est-scenario">
+                <option value="smoke_10m">Quick Smoke (~10m)</option>
+                <option value="live_demo_1h" selected>1-Hour Live Demo</option>
+                <option value="workshop_1d">1-Day Workshop (24h)</option>
+              </select>
+            </label>
+            <label for="est-runs">Runs / sessions:
               <input id="est-runs" type="number" min="1" max="100" value="1" />
             </label>
           </div>

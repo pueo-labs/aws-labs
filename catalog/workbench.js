@@ -827,18 +827,45 @@
 
   const navEl = document.getElementById("lab-nav");
   const runsInput = document.getElementById("est-runs");
+  const scenarioSelect = document.getElementById("est-scenario");
+  const budgetCache = {};
   let current = LABS[0];
 
-  function renderPrice() {
+  async function renderPrice() {
     const runs = Math.max(1, Number(runsInput.value || 1));
+    const scenario = scenarioSelect ? scenarioSelect.value : "live_demo_1h";
+    let b = budgetCache[current.slug];
+    if (!b && window.location.protocol !== "file:") {
+      try {
+        const resp = await fetch(`/api/lab/${current.slug}/budget`, { cache: "no-store" });
+        if (resp.ok) {
+          b = await resp.json();
+          budgetCache[current.slug] = b;
+        }
+      } catch (_err) {
+        b = null;
+      }
+    }
+    const smokeUsd = b ? b.smoke_10m_usd : current.singleRunUsd;
+    const demo1hUsd = b ? b.live_demo_1h_usd : +(current.singleRunUsd + 0.08).toFixed(4);
+    const work1dUsd = b ? b.workshop_1d_usd : +(current.singleRunUsd + 0.30).toFixed(4);
+    const perSession = scenario === "smoke_10m" ? smokeUsd : (scenario === "workshop_1d" ? work1dUsd : demo1hUsd);
+    const cap = scenario === "workshop_1d"
+      ? (b ? b.recommended_1d_budget_cap_usd : 1.0)
+      : (b ? b.recommended_1h_budget_cap_usd : 1.0);
     document.getElementById("price-output").textContent = JSON.stringify({
-      label: "estimate_unmeasured",
-      price_snapshot_date: "2026-12-24",
+      label: "estimate_unmeasured_public_list_prices",
+      price_snapshot_date: "2026-12-25",
       free_tier_assumed: false,
-      runs,
-      single_run_estimate_usd: current.singleRunUsd,
-      total_runs_estimate_usd: +(runs * current.singleRunUsd).toFixed(4),
-      idle_day_usd: current.idleDayUsd
+      scenario,
+      sessions: runs,
+      estimated_total_usd: +(runs * perSession).toFixed(4),
+      smoke_10m_usd: smokeUsd,
+      live_demo_1h_usd: demo1hUsd,
+      workshop_1d_usd: work1dUsd,
+      idle_24h_if_forgotten_usd: b ? b.idle_24h_if_forgotten_usd : current.idleDayUsd,
+      recommended_aws_budget_cap_usd: +(runs * cap).toFixed(2),
+      cost_drivers: b ? b.primary_cost_drivers : ["See docs/SANDBOX_BUDGET_GUIDE.md"]
     }, null, 2);
   }
 
@@ -1120,6 +1147,7 @@
     filterInput.addEventListener("input", () => renderNav(filterInput.value));
   }
   runsInput.addEventListener("input", renderPrice);
+  if (scenarioSelect) scenarioSelect.addEventListener("change", renderPrice);
 
   // 3-Way System / Light / Dark Theme Engine
   const THEME_KEY = "aws-labs-theme";

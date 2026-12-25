@@ -15,7 +15,7 @@
   "scenario": "Aegis Synthetic Data Mesh / DomainUnit PolicyGrant & Subscription-Approved Access for AI Agents",
   "region_default": "us-west-2",
   "template": "infra/template.yaml",
-  "price_snapshot_date": "2026-12-24",
+  "price_snapshot_date": "2026-12-25",
   "estimate_target_usd": 0.12,
   "estimate_measured": false,
   "frugal_defaults": {

@@ -16,7 +16,7 @@
   "scenario": "Vanguard Synthetic Mutual / Closed-Loop Multi-Service Regulated Claims Pilot Blueprint",
   "region_default": "us-west-2",
   "template": "infra/template.yaml",
-  "price_snapshot_date": "2026-12-24",
+  "price_snapshot_date": "2026-12-25",
   "estimate_target_usd": 0.15,
   "estimate_measured": false,
   "frugal_defaults": {

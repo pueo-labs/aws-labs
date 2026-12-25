@@ -4,7 +4,7 @@ RUFF ?= .venv/bin/ruff
 LAB ?= s3-vectors-rag
 RUN_ID ?= DemoRun01
 
-.PHONY: help setup test audit redteam graph advisor validate-all matrix radar serve-catalog mcp lab-plan lab-validate
+.PHONY: help setup test audit redteam graph advisor budgets validate-all matrix radar serve-catalog mcp lab-plan lab-validate
 
 help:
 	@echo "AWS Labs Makefile (Zero AWS Spend Offline Defaults)"
@@ -14,6 +14,7 @@ help:
 	@echo "  make redteam        - Run 56-vector Adversarial Red-Team & Chaos Resilience Suite"
 	@echo "  make graph LAB=<slug> - Extract real CloudFormation dependency graph & billable nodes"
 	@echo "  make advisor        - Run Guided AWS Data & AI Architecture Decision Advisor"
+	@echo "  make budgets        - Regenerate docs/SANDBOX_BUDGET_GUIDE.md (10m smoke, 1h demo, 1d workshop)"
 	@echo "  make validate-all   - Run --offline validation across all 15 labs"
 	@echo "  make matrix         - Regenerate docs/LAB_MATRIX.md from manifests and template digests"
 	@echo "  make radar          - Pull live public AWS What's New Data & AI RSS feed (no AWS creds)"
@@ -49,6 +50,9 @@ graph:
 
 advisor:
 	$(PYTHON) tools/architecture_advisor.py --use-case regulated_copilot
+
+budgets:
+	$(PYTHON) tools/budget_planner.py --markdown docs/SANDBOX_BUDGET_GUIDE.md
 
 validate-all:
 	$(PYTHON) tools/lab_ctl.py validate-all --run-id $(RUN_ID)

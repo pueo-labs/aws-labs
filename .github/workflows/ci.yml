@@ -65,10 +65,12 @@ jobs:
           python tools/aws_research.py price-drift
           python tools/aws_research.py claim-audit
 
-      - name: Verify auto-generated docs/LAB_MATRIX.md is up to date
+      - name: Verify auto-generated docs/LAB_MATRIX.md & docs/SANDBOX_BUDGET_GUIDE.md are up to date
         run: |
           python tools/aws_research.py generate-matrix --out /tmp/LAB_MATRIX.md
           diff -u docs/LAB_MATRIX.md /tmp/LAB_MATRIX.md
+          python tools/budget_planner.py --markdown /tmp/SANDBOX_BUDGET_GUIDE.md
+          diff -u docs/SANDBOX_BUDGET_GUIDE.md /tmp/SANDBOX_BUDGET_GUIDE.md
 
       - name: Check Python code hygiene with ruff
         run: ruff check shared tools tests labs/*/src labs/*/scripts labs/*/tests

@@ -15,7 +15,7 @@
   "scenario": "Vesper Synthetic Exchange / Real-Time Aurora DSQL Trade CDC into Policy-Governed Apache Iceberg Surveillance Tables",
   "region_default": "us-west-2",
   "template": "infra/template.yaml",
-  "price_snapshot_date": "2026-12-24",
+  "price_snapshot_date": "2026-12-25",
   "estimate_target_usd": 0.15,
   "estimate_measured": false,
   "frugal_defaults": {
