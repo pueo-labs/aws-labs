@@ -115,9 +115,11 @@ def _invoke_lab_python(lab_dir: Path, payload: dict[str, Any]) -> dict[str, Any]
     src_dir = lab_dir / "src"
     if src_dir.is_dir():
         for py in sorted(src_dir.glob("*.py")):
-            spec = importlib.util.spec_from_file_location(f"studio_{lab_dir.name.replace('-', '_')}_{py.stem}", py)
+            mod_name = f"studio_{lab_dir.name.replace('-', '_')}_{py.stem}"
+            spec = importlib.util.spec_from_file_location(mod_name, py)
             if spec and spec.loader:
                 mod = importlib.util.module_from_spec(spec)
+                sys.modules[mod_name] = mod
                 spec.loader.exec_module(mod)
                 handler = getattr(mod, "lambda_handler", None)
                 if callable(handler):
