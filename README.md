@@ -65,7 +65,7 @@ python3 -m venv .venv
 .venv/bin/python labs/s3-vectors-rag/scripts/validate.py --run-id Demo01 --offline
 ```
 
-Open [catalog/index.html](catalog/index.html) locally in any browser for the filterable offline lab explorer (including interactive browser simulators for [agentcore-member-services](catalog/agentcore-member-services/) and [agentcore](catalog/agentcore/)).
+Open [catalog/index.html](catalog/index.html) or [catalog/workbench.html](catalog/workbench.html) locally in any browser for the interactive zero-spend 12-lab workbench (with editable positive/negative controls, real CloudFormation & `boto3` wire summaries, and adjustable cost cards), and see [docs/AWS_RADAR.md](docs/AWS_RADAR.md) for the live December 2026 AWS Data & AI launch radar and 4-layer offline verification matrix (`cfn-lint` + `botocore.stub.Stubber` + `moto` + `cedarpy`).
 
 ## Repository Layout
 

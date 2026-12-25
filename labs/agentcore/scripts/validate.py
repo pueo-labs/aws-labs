@@ -68,8 +68,16 @@ def main() -> int:
         if not inventory_path(LAB_ROOT, run_id).exists():
             print("ERROR: no live run inventory found. Pass --offline for simulated validation.", file=sys.stderr)
             return 2
-        print("Live qualification runner ready; invoke against deployed Gateway + Harness.", file=sys.stderr)
-        return 0
+        import boto3
+        from src.desk_engine import run_live_validation
+
+        from shared.aws_labs_core.lifecycle import read_inventory
+
+        inv = read_inventory(LAB_ROOT, run_id)
+        ac = boto3.client("bedrock-agentcore", region_name=inv.get("region", "us-west-2"))
+        checks = run_live_validation(harness_arn=inv["outputs"]["HarnessArn"], agentcore_client=ac)
+        print(json.dumps({"lab": "agentcore", "mode": "live", "checks": checks, "passed": all(c["pass"] for c in checks)}, indent=2))
+        return 0 if all(c["pass"] for c in checks) else 1
     receipt = run_offline(run_id)
     print(json.dumps(receipt, indent=2, sort_keys=True))
     return 0 if receipt["summary"]["passed"] else 1

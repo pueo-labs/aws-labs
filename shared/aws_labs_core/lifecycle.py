@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -276,6 +278,32 @@ def _is_not_found_proc(proc: subprocess.CompletedProcess[str]) -> bool:
     return "does not exist" in lower or "cannot be found" in lower
 
 
+def package_lambda_zip(
+    lab_root: Path,
+    dest_zip: Path,
+    *,
+    include_dirs: tuple[str, ...] = ("src", "fixtures"),
+) -> str:
+    """Build a deterministic Lambda deployment zip bundling src/ and fixtures/; return SHA-256."""
+    dest_zip.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(dest_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel_dir in include_dirs:
+            folder = lab_root / rel_dir
+            if not folder.exists():
+                continue
+            for file_path in sorted(folder.rglob("*")):
+                if not file_path.is_file() or "__pycache__" in file_path.parts or file_path.suffix == ".pyc":
+                    continue
+                if rel_dir == "src":
+                    # Place src/*.py at zip root so Handler: module.lambda_handler resolves directly in Lambda,
+                    # AND under src/ so package imports work identically.
+                    arc_root = file_path.relative_to(folder).as_posix()
+                    zf.write(file_path, arcname=arc_root)
+                arc_rel = file_path.relative_to(lab_root).as_posix()
+                zf.write(file_path, arcname=arc_rel)
+    return hashlib.sha256(dest_zip.read_bytes()).hexdigest()
+
+
 def deploy_cfn_stack(
     lab_root: Path,
     *,
@@ -284,10 +312,12 @@ def deploy_cfn_stack(
     region: str,
     allowed_account_id: str,
     extra_params: list[str] | None = None,
+    lambda_output_keys: tuple[str, ...] = (),
+    s3_fixture_uploads: list[tuple[str, str, str]] | None = None,
     aws_runner: Callable[[list[str]], subprocess.CompletedProcess[str]] = _default_run_aws,
     require_cli: bool = True,
 ) -> tuple[Path, dict[str, Any]]:
-    """Sandbox-guarded CloudFormation deploy that persists minimal inventory BEFORE waiting."""
+    """Sandbox-guarded CloudFormation deploy with early inventory write, real Lambda zip upload, and S3 seeding."""
     expected_account = validate_allowed_account_id(allowed_account_id)
     if require_cli and shutil.which("aws") is None:
         raise SystemExit("aws CLI not found. Install AWS CLI v2 before live sandbox steps.")
@@ -378,6 +408,45 @@ def deploy_cfn_stack(
     )
     stack_obj = json.loads(desc.stdout)["Stacks"][0]
     outputs_map = {o["OutputKey"]: o["OutputValue"] for o in stack_obj.get("Outputs", [])}
+
+    # Package and overlay real src/ + fixtures/ Lambda zip bundles whenever configured
+    zip_digests: dict[str, str] = {}
+    if lambda_output_keys:
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = Path(tmp) / f"{manifest['slug']}-bundle.zip"
+            zhash = package_lambda_zip(lab_root, zip_path)
+            for out_key in lambda_output_keys:
+                fn_name = outputs_map.get(out_key)
+                if not fn_name:
+                    continue
+                upd_fn = aws_runner(
+                    [
+                        "lambda",
+                        "update-function-code",
+                        "--function-name",
+                        fn_name,
+                        "--zip-file",
+                        f"fileb://{zip_path}",
+                        "--region",
+                        region,
+                    ]
+                )
+                if upd_fn.returncode != 0:
+                    raise RuntimeError(f"update-function-code failed for {fn_name}: {upd_fn.stderr or upd_fn.stdout}")
+                aws_runner(["lambda", "wait", "function-updated-v2", "--function-name", fn_name, "--region", region])
+                zip_digests[fn_name] = zhash
+
+    # Upload synthetic fixtures to S3 buckets if requested by the lab
+    for bucket_out_key, local_rel, s3_key in (s3_fixture_uploads or []):
+        bucket_name = outputs_map.get(bucket_out_key)
+        local_file = lab_root / local_rel
+        if bucket_name and local_file.exists():
+            cp = aws_runner(
+                ["s3", "cp", str(local_file), f"s3://{bucket_name}/{s3_key}", "--region", region]
+            )
+            if cp.returncode != 0:
+                raise RuntimeError(f"s3 cp failed for {local_rel}: {cp.stderr or cp.stdout}")
+
     res_proc = aws_runner(
         [
             "cloudformation",
@@ -397,6 +466,7 @@ def deploy_cfn_stack(
         "stack_id": stack_obj.get("StackId", stack_id),
         "status": stack_obj.get("StackStatus", "CREATE_COMPLETE"),
         "outputs": outputs_map,
+        "lambda_zip_digests_sha256": zip_digests,
         "stack_resources": [
             {
                 "LogicalId": r.get("LogicalResourceId"),

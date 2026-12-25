@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AWS Labs Interactive Offline Workbench</title>
+  <link rel="stylesheet" href="./workbench.css" />
+</head>
+<body>
+  <header class="banner" role="banner">
+    <strong>SIMULATED OFFLINE WORKBENCH</strong>
+    <span>All 12 AWS Data &amp; AI labs · $0.00 AWS spend · zero network requests · wire-verified against botocore 1.45.8 &amp; cfn-lint 1.64.0</span>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Lab selector">
+      <div class="sidebar-head">
+        <h1>AWS Labs</h1>
+        <a href="./index.html" class="back-link">Catalog Overview</a>
+      </div>
+      <nav id="lab-nav"></nav>
+    </aside>
+
+    <main class="workspace" id="workspace">
+      <div class="lab-header">
+        <div>
+          <span class="pill" id="lab-industry"></span>
+          <span class="pill tier" id="lab-tier"></span>
+          <h2 id="lab-title"></h2>
+          <p id="lab-scenario" class="muted"></p>
+        </div>
+        <div class="header-links" id="lab-links"></div>
+      </div>
+
+      <section class="card">
+        <h3>1. Interactive Positive &amp; Negative Control Simulator</h3>
+        <div id="sim-controls" class="controls"></div>
+        <div class="sim-actions" id="sim-actions"></div>
+        <pre id="sim-output" class="console" aria-live="polite"></pre>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h3>2. Real AWS CloudFormation &amp; Boto3 Wire Contract</h3>
+          <div class="sublabel">CloudFormation Resource Types (cfn-lint verified)</div>
+          <ul id="cfn-list" class="chip-list"></ul>
+          <div class="sublabel">Boto3 Wire Operations (Stubber verified)</div>
+          <ul id="boto-list" class="chip-list"></ul>
+          <div class="sublabel">Lifecycle Commands (Zero AWS Spend Offline)</div>
+          <pre id="cli-commands" class="console small"></pre>
+        </section>
+
+        <section class="card">
+          <h3>3. Adjustable List-Price Estimator (Dated 2026-12-24 · Unmeasured)</h3>
+          <p class="muted small-note">List prices before any free tier or promotional credits.</p>
+          <div class="controls">
+            <label for="est-runs">Bounded sandbox runs:
+              <input id="est-runs" type="number" min="1" max="100" value="1" />
+            </label>
+          </div>
+          <pre id="price-output" class="console small"></pre>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="./workbench.js"></script>
+</body>
+</html>

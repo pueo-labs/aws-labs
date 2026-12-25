@@ -163,3 +163,6 @@ Outputs:
   PrivacyBudgetTemplateId:
     Condition: IsSandboxConfirmed
     Value: !GetAtt DifferentialPrivacyBudget.PrivacyBudgetTemplateIdentifier
+  CohortBucketName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref CohortDataBucket

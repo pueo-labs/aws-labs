@@ -205,3 +205,6 @@ Outputs:
   ClaimsBucketName:
     Condition: IsSandboxConfirmed
     Value: !Ref ClaimsIntakeBucket
+  RouterFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref RouterFunction

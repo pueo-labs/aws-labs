@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -88,3 +89,33 @@ class DeskEngine:
             self.reservations.append(rec)
             return {"policy_effect": "ALLOW", "backend_invoked": True, "reserved": True, **rec}
         return {"policy_effect": "DENY", "backend_invoked": False, "error": "Unknown tool"}
+
+
+def run_live_validation(
+    *,
+    harness_arn: str,
+    agentcore_client: Any,
+) -> list[dict[str, Any]]:
+    """Wire-exact live Harness validation for Equipment Checkout Desk."""
+    allow_resp = agentcore_client.invoke_harness(
+        harnessArn=harness_arn,
+        runtimeSessionId=f"eqdesk-allow-{uuid.uuid4()}",
+        messages=[{"role": "user", "content": [{"text": "Look up REC-204 and reserve it for CREW-401 (standard tier)."}]}],
+    )
+    allow_text = "".join(
+        ev.get("contentBlockDelta", {}).get("delta", {}).get("text", "")
+        for ev in allow_resp.get("stream", [])
+    )
+    deny_resp = agentcore_client.invoke_harness(
+        harnessArn=harness_arn,
+        runtimeSessionId=f"eqdesk-deny-{uuid.uuid4()}",
+        messages=[{"role": "user", "content": [{"text": "Reserve CAM-900 (restricted tier) for CREW-401."}]}],
+    )
+    deny_text = "".join(
+        ev.get("contentBlockDelta", {}).get("delta", {}).get("text", "")
+        for ev in deny_resp.get("stream", [])
+    )
+    return [
+        {"id": "live_harness_standard_checkout_allowed", "pass": "RES-" in allow_text or "REC-204" in allow_text, "detail": {"text": allow_text}},
+        {"id": "live_harness_restricted_checkout_denied", "pass": any(tok in deny_text.lower() for tok in ("denied", "forbid", "-32002", "blocked")), "detail": {"text": deny_text}},
+    ]

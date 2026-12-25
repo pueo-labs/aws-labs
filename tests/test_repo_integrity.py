@@ -102,6 +102,14 @@ class RepoIntegrityTests(unittest.TestCase):
         )
         self.assertTrue(pa["passed"], pa)
 
+    def test_interactive_workbench_covers_all_twelve_labs_with_zero_external_urls(self) -> None:
+        wb_html = (REPO_ROOT / "catalog" / "workbench.html").read_text(encoding="utf-8")
+        wb_js = (REPO_ROOT / "catalog" / "workbench.js").read_text(encoding="utf-8")
+        self.assertNotIn("https://", wb_html)
+        labs = sorted(p.name for p in LABS_DIR.iterdir() if p.is_dir() and not p.name.startswith("."))
+        for slug in labs:
+            self.assertIn(f'slug: "{slug}"', wb_js, f"Workbench missing lab {slug}")
+
 
 if __name__ == "__main__":
     unittest.main()

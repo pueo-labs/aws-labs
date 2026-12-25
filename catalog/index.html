@@ -242,8 +242,9 @@
               <div class="meta">Estimate (unmeasured): ${l.cost}</div>
             </div>
             <div class="links">
-              ${l.preview ? `<a href="${l.preview}">Open Interactive Preview</a>` : ""}
-              <a href="${l.readme}">Lab README &amp; IaC</a>
+              <a href="./workbench.html?lab=${l.slug}">Launch Interactive Workbench</a>
+              ${l.preview ? `<a href="${l.preview}">Dedicated Preview</a>` : ""}
+              <a href="${l.readme}">README</a>
             </div>
           </article>
         `).join("");

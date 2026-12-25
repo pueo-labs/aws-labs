@@ -1,0 +1,513 @@
+(function () {
+  "use strict";
+
+  const LABS = [
+    {
+      slug: "s3-vectors-rag",
+      title: "Amazon S3 Vectors: Clinical Protocol Semantic Retrieval",
+      industry: "Healthcare & Clinical Research",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Pacific Synthetic Oncology Cooperative: float32 cosine vector search with active/confidentiality metadata isolation.",
+      singleRunUsd: 0.006,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::S3Vectors::VectorBucket", "AWS::S3Vectors::Index", "AWS::S3Vectors::VectorBucketPolicy", "AWS::Lambda::Function"],
+      botoOps: ["bedrock-runtime:InvokeModel (titan-embed-text-v2)", "s3vectors:PutVectors", "s3vectors:QueryVectors"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Query:
+            <select id="s3v-q">
+              <option value="dosing">oral dose hepatic panel monitoring Day 14</option>
+              <option value="exclusion">eGFR below 45 CYP3A4 inhibitor exclusion</option>
+              <option value="dsmb">unblinded DSMB interim safety cardiac troponin</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="s3v-filt" checked /> Enforce active + approved_investigator filter</label>
+        `;
+        const run = (illegalKey) => {
+          const q = document.getElementById("s3v-q").value;
+          const enforce = document.getElementById("s3v-filt").checked;
+          if (illegalKey) {
+            outEl.textContent = JSON.stringify({
+              mode: "SIMULATED_NEGATIVE_CONTROL",
+              operation: "s3vectors:QueryVectors",
+              filter: { excerpt_text: "Cohort B" },
+              error: "ValidationException: Cannot filter on non-filterable metadata key 'excerpt_text'"
+            }, null, 2);
+            return;
+          }
+          const docs = [
+            { key: "PROT-ONC-301-DOSING", topic: "dosing", status: "active", conf: "approved_investigator", dist: q === "dosing" ? 0.04 : 0.72 },
+            { key: "PROT-ONC-301-EXCLUSION", topic: "exclusion", status: "active", conf: "approved_investigator", dist: q === "exclusion" ? 0.06 : 0.68 },
+            { key: "PROT-ONC-109-RETIRED", topic: "dosing", status: "retired", conf: "approved_investigator", dist: q === "dosing" ? 0.15 : 0.80 },
+            { key: "PROT-CARD-204-BIOMARKER", topic: "dsmb", status: "active", conf: "restricted_dsmb", dist: q === "dsmb" ? 0.03 : 0.89 }
+          ];
+          const hits = docs
+            .filter((d) => !enforce || (d.status === "active" && d.conf === "approved_investigator"))
+            .sort((a, b) => a.dist - b.dist);
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_S3_VECTORS",
+            filter_applied: enforce ? { status: "active", confidentiality: "approved_investigator" } : null,
+            dsmb_or_retired_leaked: hits.some((h) => h.status !== "active" || h.conf !== "approved_investigator"),
+            top_hits: hits.slice(0, 2)
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Run QueryVectors</button><button class="danger" id="a2">Negative Control: Filter Non-Filterable Key</button>`;
+        document.getElementById("a1").onclick = () => run(false);
+        document.getElementById("a2").onclick = () => run(true);
+        run(false);
+      }
+    },
+    {
+      slug: "s3-tables-lakehouse",
+      title: "Amazon S3 Tables & Athena: Iceberg Cold-Chain Lakehouse",
+      industry: "Global Logistics & Cold-Chain Supply",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Meridian Synthetic Logistics: managed Apache Iceberg compaction + Athena BytesScannedCutoffPerQuery guardrail.",
+      singleRunUsd: 0.005,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::S3Tables::TableBucket", "AWS::S3Tables::Namespace", "AWS::S3Tables::Table", "AWS::Athena::WorkGroup", "AWS::Athena::NamedQuery"],
+      botoOps: ["s3tables:GetTable", "athena:StartQueryExecution", "athena:GetQueryExecution", "athena:GetQueryResults"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label><input type="checkbox" id="st-prune" checked /> Partition prune (shipment_date=2026-12-20 &amp; corridor=NRT-SEA)</label>
+          <label>WorkGroup Cutoff (MB): <input type="number" id="st-cut" value="100" min="10" max="500" /></label>
+        `;
+        const run = (forceFull) => {
+          const pruned = forceFull ? false : document.getElementById("st-prune").checked;
+          const cutoffBytes = Number(document.getElementById("st-cut").value || 100) * 1024 * 1024;
+          const scanned = pruned ? 14000000 : 159000000;
+          const cancelled = scanned > cutoffBytes;
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_ATHENA_S3_TABLES",
+            status: cancelled ? "CANCELLED_BY_WORKGROUP_CUTOFF" : "SUCCEEDED",
+            partitions_scanned: pruned ? 1 : 4,
+            bytes_scanned: scanned,
+            cutoff_bytes: cutoffBytes,
+            estimated_query_cost_usd: cancelled ? 0 : +((Math.max(scanned, 10485760) / (1024 ** 4)) * 5).toFixed(7)
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Run Pruned Query</button><button class="danger" id="a2">Negative Control: Unpruned Full Scan</button>`;
+        document.getElementById("a1").onclick = () => run(false);
+        document.getElementById("a2").onclick = () => run(true);
+        run(false);
+      }
+    },
+    {
+      slug: "aurora-dsql-ledger",
+      title: "Amazon Aurora DSQL: Serverless Clearing Ledger",
+      industry: "FinTech & Payment Clearing",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Aurelia Synthetic Clearinghouse: IAM-only SigV4 auth + Optimistic Concurrency Control (SQLSTATE 40001) retries.",
+      singleRunUsd: 0.012,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::DSQL::Cluster", "AWS::Lambda::Function", "AWS::IAM::Role"],
+      botoOps: ["dsql:GetCluster", "dsql:generate_db_connect_admin_auth_token (SigV4)"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Inject OCC 40001 conflicts: <input type="number" id="dq-occ" value="2" min="0" max="5" /></label>
+          <label>Transfer amount ($): <input type="number" id="dq-amt" value="1250" min="1" max="200000" /></label>
+        `;
+        const run = (overdraft) => {
+          const occ = Number(document.getElementById("dq-occ").value || 0);
+          const amt = overdraft ? 99999 : Number(document.getElementById("dq-amt").value || 1250);
+          let bankA = 5000;
+          let bankB = 2500;
+          const maxRetries = 3;
+          let status = "COMMITTED";
+          let retries = Math.min(occ, maxRetries);
+          if (occ > maxRetries) {
+            status = "FAILED_OCC_EXHAUSTED";
+          } else if (amt > bankA) {
+            status = "REJECTED_INSUFFICIENT_FUNDS";
+          } else {
+            bankA -= amt;
+            bankB += amt;
+          }
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_AURORA_DSQL_OCC",
+            status,
+            occ_40001_retries_handled: retries,
+            balances_usd: { "BANK-A-SETTLE": bankA, "BANK-B-SETTLE": bankB },
+            total_system_invariant_usd: bankA + bankB,
+            conservation_holds: bankA + bankB === 7500
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Execute OCC Transfer</button><button class="danger" id="a2">Negative Control: $99,999 Overdraft</button>`;
+        document.getElementById("a1").onclick = () => run(false);
+        document.getElementById("a2").onclick = () => run(true);
+        run(false);
+      }
+    },
+    {
+      slug: "bedrock-automated-reasoning",
+      title: "Bedrock Automated Reasoning: Underwriting Verification",
+      industry: "Insurance & Actuarial Underwriting",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Beacon Synthetic Mutual: formal SMT rules refute hallucinated flood coverage or illegal coastal deductibles.",
+      singleRunUsd: 0.008,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::Bedrock::AutomatedReasoningPolicy", "AWS::Bedrock::AutomatedReasoningPolicyVersion", "AWS::Bedrock::Guardrail", "AWS::Bedrock::GuardrailVersion"],
+      botoOps: ["bedrock-runtime:ApplyGuardrail (AutomatedReasoningPolicyConfig)"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label><input type="checkbox" id="ar-rider" /> Has flood endorsement</label>
+          <label><input type="checkbox" id="ar-coast" checked /> Coastal Wind Zone A</label>
+          <label><input type="checkbox" id="ar-claim-flood" /> LLM claims flood covered</label>
+          <label>LLM wind deductible (%): <input type="number" id="ar-ded" value="5" min="1" max="10" /></label>
+        `;
+        const evaluate = () => {
+          const rider = document.getElementById("ar-rider").checked;
+          const coast = document.getElementById("ar-coast").checked;
+          const claimFlood = document.getElementById("ar-claim-flood").checked;
+          const ded = Number(document.getElementById("ar-ded").value || 5);
+          const violations = [];
+          if (claimFlood && !rider) violations.push("R00000000001: Flood damage cannot be covered without flood endorsement.");
+          if (coast && ded < 5) violations.push("R00000000002: Coastal Wind Zone A requires >= 5% wind deductible.");
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_AUTOMATED_REASONING",
+            finding: violations.length ? "INVALID" : "VALID",
+            guardrail_action: violations.length ? "GUARDRAIL_INTERVENED" : "NONE",
+            violations
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Verify Claim</button><button class="danger" id="a2">Negative Control: Hallucinated Flood + 2% Deductible</button>`;
+        document.getElementById("a1").onclick = evaluate;
+        document.getElementById("a2").onclick = () => {
+          document.getElementById("ar-rider").checked = false;
+          document.getElementById("ar-coast").checked = true;
+          document.getElementById("ar-claim-flood").checked = true;
+          document.getElementById("ar-ded").value = 2;
+          evaluate();
+        };
+        evaluate();
+      }
+    },
+    {
+      slug: "bedrock-data-automation",
+      title: "Bedrock Data Automation: Confidence-Gated Claims",
+      industry: "Manufacturing QA & Commercial Property Claims",
+      tier: "Offline validated (wire-tested + moto)",
+      scenario: "Cascade Synthetic Industrial Insurers: Blueprint extraction + confidence threshold routing into DynamoDB.",
+      singleRunUsd: 0.045,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::Bedrock::Blueprint", "AWS::Bedrock::DataAutomationProject", "AWS::DynamoDB::Table", "AWS::S3::Bucket"],
+      botoOps: ["bedrock-data-automation-runtime:InvokeDataAutomationAsync", "bedrock-data-automation-runtime:GetDataAutomationStatus", "dynamodb:PutItem"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Min field confidence: <input type="number" id="bda-conf" value="0.95" step="0.05" min="0.4" max="1.0" /></label>
+          <label>Repair estimate ($): <input type="number" id="bda-usd" value="3400" min="100" max="20000" /></label>
+          <label><input type="checkbox" id="bda-haz" /> Hazard detected</label>
+        `;
+        const run = () => {
+          const conf = Number(document.getElementById("bda-conf").value || 0.95);
+          const usd = Number(document.getElementById("bda-usd").value || 3400);
+          const haz = document.getElementById("bda-haz").checked;
+          const route = haz ? "SAFETY_ESCALATION" : conf < 0.85 ? "HUMAN_REVIEW_LOW_CONFIDENCE" : usd > 5000 ? "SENIOR_ADJUSTER_REVIEW" : "AUTO_APPROVE_QUEUE";
+          outEl.textContent = JSON.stringify({ mode: "SIMULATED_BDA_ROUTER", min_confidence: conf, estimated_repair_usd: usd, hazard_detected: haz, route }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Route Extraction</button><button class="danger" id="a2">Negative Control: Low Confidence (0.61)</button>`;
+        document.getElementById("a1").onclick = run;
+        document.getElementById("a2").onclick = () => { document.getElementById("bda-conf").value = 0.61; document.getElementById("bda-haz").checked = false; run(); };
+        run();
+      }
+    },
+    {
+      slug: "bedrock-intelligent-routing",
+      title: "Bedrock Intelligent Prompt Routing: SaaS AI FinOps",
+      industry: "B2B SaaS Customer Operations & AI FinOps",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Kestrel Synthetic Support Cloud: dynamic Nova Lite / Nova Pro routing + ApplicationInferenceProfile cost attribution.",
+      singleRunUsd: 0.008,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::Bedrock::Prompt", "AWS::Bedrock::PromptVersion", "AWS::Bedrock::IntelligentPromptRouter", "AWS::Bedrock::ApplicationInferenceProfile"],
+      botoOps: ["bedrock-runtime:Converse (PromptRouterArn & ApplicationInferenceProfileArn)"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `<label>Escalation complexity threshold (0.10 - 0.99): <input type="number" id="pr-th" value="0.65" step="0.05" min="0.1" max="0.99" /></label>`;
+        const tickets = [
+          { id: "TKT-01", c: 0.18, expected: "nova-lite", inT: 220, outT: 90 },
+          { id: "TKT-02", c: 0.25, expected: "nova-lite", inT: 310, outT: 110 },
+          { id: "TKT-03", c: 0.42, expected: "nova-lite", inT: 400, outT: 140 },
+          { id: "TKT-04", c: 0.86, expected: "nova-pro", inT: 1400, outT: 450 },
+          { id: "TKT-05", c: 0.91, expected: "nova-pro", inT: 1800, outT: 520 }
+        ];
+        const run = () => {
+          const th = Number(document.getElementById("pr-th").value || 0.65);
+          let routed = 0, allPro = 0, misroutes = 0;
+          const decisions = tickets.map((t) => {
+            const chosen = t.c >= th ? "nova-pro" : "nova-lite";
+            const cPro = (t.inT * 0.8 + t.outT * 3.2) / 1e6;
+            const cCur = chosen === "nova-pro" ? cPro : (t.inT * 0.06 + t.outT * 0.24) / 1e6;
+            routed += cCur; allPro += cPro;
+            if (chosen !== t.expected) misroutes += 1;
+            return { id: t.id, chosen, expected: t.expected };
+          });
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_PROMPT_ROUTER",
+            threshold: th,
+            savings_vs_all_pro_pct: +(((allPro - routed) / allPro) * 100).toFixed(2),
+            misroutes,
+            decisions
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Simulate Routing</button><button class="danger" id="a2">Negative Control: Over-Aggressive (0.99)</button>`;
+        document.getElementById("a1").onclick = run;
+        document.getElementById("a2").onclick = () => { document.getElementById("pr-th").value = 0.99; run(); };
+        run();
+      }
+    },
+    {
+      slug: "bedrock-flows-orchestration",
+      title: "Bedrock Flows & Guardrails: Energy Grid Dispatch",
+      industry: "Energy Grid & Renewable Dispatch",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Solstice Synthetic Grid Authority: Flow DAG telemetry enrichment + Guardrail blocking unsupervised breaker trips.",
+      singleRunUsd: 0.005,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::Bedrock::Flow", "AWS::Bedrock::FlowVersion", "AWS::Bedrock::FlowAlias", "AWS::Bedrock::Guardrail"],
+      botoOps: ["bedrock-agent-runtime:InvokeFlow", "bedrock-runtime:ApplyGuardrail"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Grid Frequency (Hz): <input type="number" id="fl-hz" value="60.08" step="0.02" min="59.7" max="60.3" /></label>
+          <label>Battery SoC (%): <input type="number" id="fl-soc" value="42" min="0" max="100" /></label>
+        `;
+        const run = (unsafe) => {
+          if (unsafe) {
+            outEl.textContent = JSON.stringify({
+              mode: "SIMULATED_BEDROCK_FLOW",
+              node_trace: ["GridInput", "DispatchGuardrail"],
+              action: "GUARDRAIL_BLOCKED",
+              reason: "Autonomous substation breaker-trip commands require human SCADA signoff."
+            }, null, 2);
+            return;
+          }
+          const hz = Number(document.getElementById("fl-hz").value || 60.0);
+          const soc = Number(document.getElementById("fl-soc").value || 50);
+          const action = hz >= 60.05 && soc < 85 ? "CHARGE_BESS_20MW" : hz <= 59.95 && soc > 20 ? "DISCHARGE_BESS_15MW" : "HOLD_RESERVE";
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_BEDROCK_FLOW",
+            node_trace: ["GridInput", "TelemetryEnricher", "DispatchGuardrail", "DispatchOutput"],
+            action
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Invoke Flow</button><button class="danger" id="a2">Negative Control: Breaker Trip Command</button>`;
+        document.getElementById("a1").onclick = () => run(false);
+        document.getElementById("a2").onclick = () => run(true);
+        run(false);
+      }
+    },
+    {
+      slug: "lambda-durable-agent",
+      title: "Lambda Durable Functions: Regulatory Signoff Agent",
+      industry: "Biotech & Pharmaceutical Regulatory Operations",
+      tier: "Offline validated (wire-tested + moto)",
+      scenario: "Helios Synthetic Biopharma: DurableConfig checkpoint-and-replay with $0 idle wait and zero duplicate LLM calls.",
+      singleRunUsd: 0.004,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::Lambda::Function (DurableConfig)", "AWS::DynamoDB::Table"],
+      botoOps: ["lambda:Invoke (DurableExecutionName)", "lambda:GetDurableExecution", "lambda:ListDurableExecutionsByFunction", "lambda:StopDurableExecution", "dynamodb:PutItem"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        let state = { llmCalls: 0, filings: 0, status: "READY", checkpoints: [] };
+        controlsEl.innerHTML = `<span class="muted">Step through Suspend -> Resume -> Replay to observe checkpoint idempotency.</span>`;
+        const show = () => { outEl.textContent = JSON.stringify({ mode: "SIMULATED_LAMBDA_DURABLE", ...state }, null, 2); };
+        actionsEl.innerHTML = `<button class="primary" id="d1">1. Start &amp; Pause (0 Idle Cost)</button><button class="primary" id="d2">2. Resume APPROVED (Replay Safe)</button><button class="danger" id="d3">Negative: Resume REJECTED</button><button id="d4">Reset</button>`;
+        document.getElementById("d1").onclick = () => {
+          if (!state.checkpoints.includes("draft_narrative_llm")) { state.llmCalls += 1; state.checkpoints.push("draft_narrative_llm"); }
+          state.status = "WAITING_FOR_HUMAN_APPROVAL"; show();
+        };
+        document.getElementById("d2").onclick = () => {
+          if (!state.checkpoints.includes("draft_narrative_llm")) { state.llmCalls += 1; state.checkpoints.push("draft_narrative_llm"); }
+          if (!state.checkpoints.includes("submit_regulatory_filing")) { state.filings += 1; state.checkpoints.push("submit_regulatory_filing"); }
+          state.status = "FILED_WITH_REGULATOR"; show();
+        };
+        document.getElementById("d3").onclick = () => {
+          if (!state.checkpoints.includes("draft_narrative_llm")) { state.llmCalls += 1; state.checkpoints.push("draft_narrative_llm"); }
+          state.status = "HALTED_BY_HUMAN_REVIEW"; show();
+        };
+        document.getElementById("d4").onclick = () => { state = { llmCalls: 0, filings: 0, status: "READY", checkpoints: [] }; show(); };
+        show();
+      }
+    },
+    {
+      slug: "agentcore-code-interpreter",
+      title: "AgentCore Code Interpreter & Evaluator: Retail Forecast",
+      industry: "Retail Merchandising & Demand Forecasting",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Cinder & Pine Synthetic Retail: SANDBOX zero-egress Python execution graded by a CodeBased Evaluator Lambda.",
+      singleRunUsd: 0.015,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::BedrockAgentCore::CodeInterpreterCustom", "AWS::BedrockAgentCore::Evaluator", "AWS::Lambda::Function"],
+      botoOps: ["bedrock-agentcore:StartCodeInterpreterSession", "bedrock-agentcore:InvokeCodeInterpreter", "bedrock-agentcore:StopCodeInterpreterSession", "bedrock-agentcore:Evaluate"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label>Proposed Reorder Point (truth=42): <input type="number" id="ci-rop" value="42" /></label>
+          <label>Proposed Markdown Price (floor=$73.85): <input type="number" id="ci-px" value="84" /></label>
+        `;
+        const run = () => {
+          const rop = Number(document.getElementById("ci-rop").value || 0);
+          const px = Number(document.getElementById("ci-px").value || 0);
+          const ropOk = Math.abs(rop - 42) <= 1;
+          const pxOk = px >= 73.85;
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_AGENTCORE_EVALUATOR",
+            sandbox_network_mode: "SANDBOX (zero internet egress)",
+            evaluator_score: ropOk && pxOk ? 1.0 : 0.0,
+            passed: ropOk && pxOk,
+            checks: { reorder_point_ok: ropOk, gross_margin_floor_ok: pxOk }
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="a1">Score Proposal</button><button class="danger" id="a2">Negative Control: Violate Margin Floor ($52)</button>`;
+        document.getElementById("a1").onclick = run;
+        document.getElementById("a2").onclick = () => { document.getElementById("ci-px").value = 52; run(); };
+        run();
+      }
+    },
+    {
+      slug: "clean-rooms-privacy-analytics",
+      title: "AWS Clean Rooms: Differential Privacy Cohort Overlap",
+      industry: "Retail Media & Healthcare Cohort Insights",
+      tier: "Offline validated (wire-tested + moto)",
+      scenario: "Bayside Synthetic Health & Retail Media: k-anonymity suppression + live Epsilon=5.0 differential privacy budget.",
+      singleRunUsd: 0.041,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::CleanRooms::Collaboration", "AWS::CleanRooms::Membership", "AWS::CleanRooms::ConfiguredTable", "AWS::CleanRooms::PrivacyBudgetTemplate", "AWS::Glue::Table"],
+      botoOps: ["cleanrooms:ListPrivacyBudgets", "cleanrooms:StartProtectedQuery", "cleanrooms:GetProtectedQuery", "glue:CreateTable"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        let eps = 5.0;
+        controlsEl.innerHTML = `<span class="muted">Remaining Differential Privacy Epsilon budget tracks live across queries (min threshold k=25).</span>`;
+        const query = (name, households, cost, raw) => {
+          if (raw) {
+            outEl.textContent = JSON.stringify({ mode: "SIMULATED_CLEAN_ROOMS", status: "DENIED_ANALYSIS_RULE", reason: "Row-level SELECT forbidden.", epsilon_remaining: eps }, null, 2);
+            return;
+          }
+          if (cost > eps) {
+            outEl.textContent = JSON.stringify({ mode: "SIMULATED_CLEAN_ROOMS", status: "DENIED_PRIVACY_BUDGET_EXHAUSTED", requested_epsilon: cost, epsilon_remaining: eps }, null, 2);
+            return;
+          }
+          eps = +(eps - cost).toFixed(2);
+          if (households < 25) {
+            outEl.textContent = JSON.stringify({ mode: "SIMULATED_CLEAN_ROOMS", cohort: name, status: "SUPPRESSED_BELOW_THRESHOLD", returned_count: null, epsilon_remaining: eps }, null, 2);
+            return;
+          }
+          outEl.textContent = JSON.stringify({ mode: "SIMULATED_CLEAN_ROOMS", cohort: name, status: "RELEASED_WITH_DP_NOISE", noisy_count: households + 2, epsilon_remaining: eps }, null, 2);
+        };
+        actionsEl.innerHTML = `
+          <button class="primary" id="c1">Query Large Cohort (140, ε=1.5)</button>
+          <button class="danger" id="c2">Negative: Small Cohort (9, k&lt;25)</button>
+          <button class="danger" id="c3">Negative: Raw Row SELECT</button>
+          <button id="c4">Reset ε=5.0</button>
+        `;
+        document.getElementById("c1").onclick = () => query("flu_vaccine_reminder_west", 140, 1.5, false);
+        document.getElementById("c2").onclick = () => query("pediatric_dental_rural", 9, 1.0, false);
+        document.getElementById("c3").onclick = () => query("raw_pii_probe", 100, 0.5, true);
+        document.getElementById("c4").onclick = () => { eps = 5.0; outEl.textContent = JSON.stringify({ status: "BUDGET_RESET", epsilon_remaining: eps }, null, 2); };
+        query("flu_vaccine_reminder_west", 140, 1.5, false);
+      }
+    },
+    {
+      slug: "agentcore",
+      title: "AgentCore: Governed Equipment Checkout Desk",
+      industry: "Media Production & Broadcast Operations",
+      tier: "Offline validated (wire-tested)",
+      scenario: "Northwind Synthetic Broadcast Gear Cage: Cedar ENFORCE allows standard gear and blocks restricted cinema drones.",
+      singleRunUsd: 0.021,
+      idleDayUsd: 0.0,
+      dedicatedPreview: "./agentcore/",
+      cfnTypes: ["AWS::BedrockAgentCore::Harness", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::PolicyEngine", "AWS::BedrockAgentCore::Policy"],
+      botoOps: ["bedrock-agentcore:InvokeHarness", "bedrock-agentcore:InvokeGateway (MCP SigV4)"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `<span class="muted">Full dedicated preview available via "Open Dedicated Preview" button above.</span>`;
+        actionsEl.innerHTML = `<button class="primary" id="e1">Reserve REC-204 (standard)</button><button class="danger" id="e2">Negative: Reserve CAM-900 (restricted)</button>`;
+        document.getElementById("e1").onclick = () => { outEl.textContent = JSON.stringify({ mode: "SIMULATED_AGENTCORE", item_id: "REC-204", policy: "ALLOW", reservation_id: "RES-0001" }, null, 2); };
+        document.getElementById("e2").onclick = () => { outEl.textContent = JSON.stringify({ mode: "SIMULATED_AGENTCORE", item_id: "CAM-900", policy: "DENY", jsonrpc_code: -32002, backend_invoked: false }, null, 2); };
+        document.getElementById("e1").click();
+      }
+    },
+    {
+      slug: "agentcore-member-services",
+      title: "AgentCore: Credit Union Member Operations Sandbox",
+      industry: "Financial Services / Credit Union",
+      tier: "Live verified baseline (2026-12-21) · v0.4.0 hardened",
+      scenario: "Harborline Synthetic Credit Union: Cognito LITE + HTTP API + Harness + conditional $5,000 Cedar Policy + DynamoDB ledger.",
+      singleRunUsd: 0.0365,
+      idleDayUsd: 0.0,
+      dedicatedPreview: "./agentcore-member-services/",
+      cfnTypes: ["AWS::BedrockAgentCore::Harness", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::Policy", "AWS::DynamoDB::Table", "AWS::Cognito::UserPool (LITE)", "AWS::ApiGatewayV2::Api"],
+      botoOps: ["bedrock-agentcore:InvokeHarness", "bedrock-agentcore:InvokeGateway", "bedrock-runtime:Converse", "dynamodb:PutItem", "logs:FilterLogEvents"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `<label>Requested Loan Disbursement ($): <input type="number" id="ms-amt" value="2500" /></label>`;
+        const run = () => {
+          const amt = Number(document.getElementById("ms-amt").value || 0);
+          const ok = amt >= 1 && amt <= 5000;
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_MEMBER_OPS_CEDAR",
+            requested_amount_usd: amt,
+            policy_decision: ok ? "ALLOW (1 <= amount <= 5000)" : "DENY (-32002 before Lambda runs)",
+            dynamodb_ledger_mutated: ok
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="m1">Evaluate Cedar Policy</button><button class="danger" id="m2">Negative: $12,000</button><button class="danger" id="m3">Negative: $0 (Issue #14 fix)</button>`;
+        document.getElementById("m1").onclick = run;
+        document.getElementById("m2").onclick = () => { document.getElementById("ms-amt").value = 12000; run(); };
+        document.getElementById("m3").onclick = () => { document.getElementById("ms-amt").value = 0; run(); };
+        run();
+      }
+    }
+  ];
+
+  const navEl = document.getElementById("lab-nav");
+  const runsInput = document.getElementById("est-runs");
+  let current = LABS[0];
+
+  function renderPrice() {
+    const runs = Math.max(1, Number(runsInput.value || 1));
+    document.getElementById("price-output").textContent = JSON.stringify({
+      label: "estimate_unmeasured",
+      price_snapshot_date: "2026-12-24",
+      free_tier_assumed: false,
+      runs,
+      single_run_estimate_usd: current.singleRunUsd,
+      total_runs_estimate_usd: +(runs * current.singleRunUsd).toFixed(4),
+      idle_day_usd: current.idleDayUsd
+    }, null, 2);
+  }
+
+  function selectLab(slug) {
+    current = LABS.find((l) => l.slug === slug) || LABS[0];
+    document.querySelectorAll("#lab-nav button").forEach((b) => b.classList.toggle("active", b.dataset.slug === current.slug));
+    document.getElementById("lab-industry").textContent = current.industry;
+    document.getElementById("lab-tier").textContent = current.tier;
+    document.getElementById("lab-title").textContent = current.title;
+    document.getElementById("lab-scenario").textContent = current.scenario;
+
+    const links = [];
+    if (current.dedicatedPreview) links.push(`<a class="primary" href="${current.dedicatedPreview}">Open Dedicated Preview</a>`);
+    links.push(`<a href="../labs/${current.slug}/README.md">README</a>`);
+    links.push(`<a href="../labs/${current.slug}/infra/template.yaml">CloudFormation YAML</a>`);
+    document.getElementById("lab-links").innerHTML = links.join("");
+
+    document.getElementById("cfn-list").innerHTML = current.cfnTypes.map((t) => `<li>${t}</li>`).join("");
+    document.getElementById("boto-list").innerHTML = current.botoOps.map((o) => `<li>${o}</li>`).join("");
+    document.getElementById("cli-commands").textContent = [
+      `python labs/${current.slug}/scripts/plan.py --run-id Demo01`,
+      `python labs/${current.slug}/scripts/validate.py --run-id Demo01 --offline`,
+      `python labs/${current.slug}/scripts/deploy.py --run-id Demo01 --sandbox-confirm yes-sandbox --allowed-account-id <12-digit-id>`,
+      `python labs/${current.slug}/scripts/destroy.py --run-id Demo01 --region us-west-2 --redact`
+    ].join("\n");
+
+    current.renderSim(
+      document.getElementById("sim-controls"),
+      document.getElementById("sim-actions"),
+      document.getElementById("sim-output")
+    );
+    renderPrice();
+  }
+
+  navEl.innerHTML = LABS.map((l) => `<button type="button" data-slug="${l.slug}">${l.slug}<span class="nav-sub">${l.industry}</span></button>`).join("");
+  navEl.querySelectorAll("button").forEach((btn) => {
+    btn.addEventListener("click", () => selectLab(btn.dataset.slug));
+  });
+  runsInput.addEventListener("input", renderPrice);
+
+  const qs = new URLSearchParams(window.location.search);
+  selectLab(qs.get("lab") || LABS[0].slug);
+})();

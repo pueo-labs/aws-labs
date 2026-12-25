@@ -1,13 +1,86 @@
-"""Offline Apache Iceberg partition-pruning & Athena WorkGroup cutoff economics simulator."""
+"""Real Amazon S3 Tables + Athena WorkGroup cutoff client with offline Iceberg pruning simulator."""
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
 FIXTURE_PATH = Path(__file__).resolve().parent.parent / "fixtures" / "coldchain.json"
 MIN_ATHENA_BILLED_BYTES = 10 * 1024 * 1024  # 10 MB minimum per Athena query
+
+
+def execute_athena_query_live(
+    sql: str,
+    *,
+    workgroup: str,
+    database: str,
+    athena_client: Any,
+    poll_interval_sec: float = 0.0,
+    max_polls: int = 30,
+) -> dict[str, Any]:
+    """Run an Athena query under WorkGroup cutoff and return terminal state + bytes scanned."""
+    start = athena_client.start_query_execution(
+        QueryString=sql,
+        WorkGroup=workgroup,
+        QueryExecutionContext={"Database": database},
+    )
+    qid = start["QueryExecutionId"]
+
+    for _ in range(max_polls):
+        desc = athena_client.get_query_execution(QueryExecutionId=qid)["QueryExecution"]
+        state = desc["Status"]["State"]
+        if state in ("SUCCEEDED", "FAILED", "CANCELLED"):
+            stats = desc.get("Statistics") or {}
+            reason = desc["Status"].get("StateChangeReason", "")
+            rows = []
+            if state == "SUCCEEDED":
+                res = athena_client.get_query_results(QueryExecutionId=qid)
+                rows = res.get("ResultSet", {}).get("Rows", [])
+            return {
+                "query_execution_id": qid,
+                "state": state,
+                "reason": reason,
+                "data_scanned_in_bytes": int(stats.get("DataScannedInBytes", 0)),
+                "row_count": len(rows),
+            }
+        if poll_interval_sec > 0:
+            time.sleep(poll_interval_sec)
+    return {"query_execution_id": qid, "state": "TIMEOUT", "data_scanned_in_bytes": 0}
+
+
+def run_live_validation(
+    *,
+    table_bucket_arn: str,
+    workgroup_name: str,
+    s3tables_client: Any,
+    athena_client: Any,
+) -> list[dict[str, Any]]:
+    """Wire-exact live validation verifying S3 Tables Iceberg metadata + Athena cutoff enforcement."""
+    tbl = s3tables_client.get_table(
+        tableBucketARN=table_bucket_arn,
+        namespace="coldchain_telemetry",
+        name="container_readings",
+    )
+    pruned = execute_athena_query_live(
+        "SELECT corridor_id, container_id, MAX(temp_c) FROM container_readings "
+        "WHERE shipment_date='2026-12-20' AND corridor_id='NRT-SEA' GROUP BY 1,2",
+        workgroup=workgroup_name,
+        database="coldchain_telemetry",
+        athena_client=athena_client,
+    )
+    full_scan = execute_athena_query_live(
+        "SELECT * FROM container_readings",
+        workgroup=workgroup_name,
+        database="coldchain_telemetry",
+        athena_client=athena_client,
+    )
+    return [
+        {"id": "live_s3tables_iceberg_table_exists", "pass": tbl.get("name") == "container_readings" and bool(tbl.get("tableARN")), "detail": {"tableARN": tbl.get("tableARN")}},
+        {"id": "live_athena_pruned_query_succeeds", "pass": pruned["state"] == "SUCCEEDED", "detail": pruned},
+        {"id": "live_athena_unpruned_scan_blocked_by_cutoff", "pass": full_scan["state"] in ("FAILED", "CANCELLED") and "cutoff" in full_scan.get("reason", "").lower(), "detail": full_scan},
+    ]
 
 
 def simulate_query(

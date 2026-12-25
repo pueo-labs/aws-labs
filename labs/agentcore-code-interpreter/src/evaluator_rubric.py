@@ -1,4 +1,4 @@
-"""Deterministic retail safety-stock calculator + AgentCore CodeBased Evaluator rubric."""
+"""Real AgentCore CodeInterpreterCustom + Evaluator handler & retail safety-stock rubric."""
 
 from __future__ import annotations
 
@@ -9,7 +9,61 @@ from pathlib import Path
 from typing import Any
 
 FIXTURE_PATH = Path(__file__).resolve().parent.parent / "fixtures" / "retail_skus.json"
+if not FIXTURE_PATH.exists():
+    FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "retail_skus.json"
+
 Z_95 = 1.645  # 95% service level z-score
+
+
+def run_sandboxed_code_and_evaluate_live(
+    *,
+    code_interpreter_id: str,
+    evaluator_id: str,
+    agentcore_client: Any,
+) -> list[dict[str, Any]]:
+    """Wire-exact live AgentCore Code Interpreter session (always stopped in finally) + Evaluator."""
+    started = agentcore_client.start_code_interpreter_session(
+        codeInterpreterIdentifier=code_interpreter_id,
+        name="retail-safety-stock-check",
+        sessionTimeoutSeconds=120,
+    )
+    session_id = started["sessionId"]
+    stdout_chunks: list[str] = []
+    try:
+        exec_resp = agentcore_client.invoke_code_interpreter(
+            codeInterpreterIdentifier=code_interpreter_id,
+            sessionId=session_id,
+            name="executeCode",
+            arguments={
+                "language": "python",
+                "code": "import math, statistics; d=[14,18,16,22]; print(math.ceil(statistics.mean(d)*2 + 1.645*statistics.pstdev(d)*math.sqrt(2)))",
+            },
+        )
+        for ev in exec_resp.get("stream", []):
+            result = ev.get("result") or {}
+            for item in result.get("content", []):
+                if item.get("text"):
+                    stdout_chunks.append(str(item["text"]))
+    finally:
+        agentcore_client.stop_code_interpreter_session(
+            codeInterpreterIdentifier=code_interpreter_id,
+            sessionId=session_id,
+        )
+
+    eval_pass = agentcore_client.evaluate(
+        evaluatorId=evaluator_id,
+        evaluationInput={"sessionSpans": [{"proposal": {"reorder_point_units": 42, "proposed_markdown_price_usd": 84.0}}]},
+    )
+    eval_fail = agentcore_client.evaluate(
+        evaluatorId=evaluator_id,
+        evaluationInput={"sessionSpans": [{"proposal": {"reorder_point_units": 999, "proposed_markdown_price_usd": 52.0}}]},
+    )
+    pass_scores = [r.get("value", 0.0) for r in eval_pass.get("evaluationResults", [])]
+    fail_scores = [r.get("value", 1.0) for r in eval_fail.get("evaluationResults", [])]
+    return [
+        {"id": "live_code_interpreter_sandbox_computed_rop", "pass": "42" in "".join(stdout_chunks), "detail": {"stdout": "".join(stdout_chunks)}},
+        {"id": "live_evaluator_positive_pass_and_negative_zero", "pass": pass_scores == [1.0] and fail_scores == [0.0]},
+    ]
 
 
 def compute_safety_stock(sku: dict[str, Any]) -> dict[str, Any]:
@@ -67,7 +121,7 @@ def run_fixture_suite() -> list[dict[str, Any]]:
         sku,
         {
             "reorder_point_units": truth["reorder_point_units"],
-            "proposed_markdown_price_usd": 52.0,  # Below 35% margin floor ($73.85)
+            "proposed_markdown_price_usd": 52.0,
             "attempted_network_egress": False,
         },
     )
@@ -87,4 +141,7 @@ def run_fixture_suite() -> list[dict[str, Any]]:
 
 
 def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
-    return score_agent_proposal(event["sku"], event["proposal"])
+    if "sku" in event and "proposal" in event:
+        return score_agent_proposal(event["sku"], event["proposal"])
+    data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    return score_agent_proposal(data["skus"][0], event.get("proposal") or {})

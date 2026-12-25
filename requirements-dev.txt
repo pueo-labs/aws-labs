@@ -1,7 +1,8 @@
-# Local offline validation & research tools (zero AWS credentials required).
+# Local offline validation, AWS SDK wire-stubbing, and moto emulation (zero AWS credentials required).
 cfn-lint>=1.64.0
 PyYAML>=6.0
 boto3>=1.35.0
 cedarpy>=4.12.0
+moto[s3,dynamodb,glue,logs,iam,athena,sts]>=5.0.0
 pytest>=8.0.0
 ruff>=0.8.0

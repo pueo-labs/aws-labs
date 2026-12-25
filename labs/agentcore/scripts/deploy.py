@@ -48,6 +48,7 @@ def main() -> int:
         region=args.region,
         allowed_account_id=acct,
         extra_params=[f"ParameterKey=CallerPrincipalArn,ParameterValue={principal}"],
+        lambda_output_keys=("LambdaName",),
     )
     print(json.dumps({"deployed": True, "inventory": str(inv_path), "stack_name": inv["stack_name"]}, indent=2))
     return 0

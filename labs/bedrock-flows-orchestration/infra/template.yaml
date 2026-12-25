@@ -202,3 +202,9 @@ Outputs:
   GuardrailArn:
     Condition: IsSandboxConfirmed
     Value: !GetAtt DispatchGuardrail.GuardrailArn
+  GuardrailVersion:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt DispatchGuardrailVersion.Version
+  GridTelemetryFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref GridTelemetryFunction
