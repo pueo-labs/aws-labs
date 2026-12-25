@@ -2,7 +2,7 @@
 
 A frugal, versioned Infrastructure-as-Code (IaC) research library for the **latest AWS Data and AI services**, paired with repo-local **Agent Skills & Plugins** to continuously track new AWS launches, verify exact CloudFormation schemas offline, audit list-price cards, and enforce zero-orphan teardown.
 
-**Current footprint (`2026-12-24`):** **14 reference labs** (1 live-verified baseline hardened to `v0.4.0` + 13 offline-validated latest-service prototypes), **3 reusable CloudFormation modules**, **12-rule Policy-as-Code & Template-to-Cost-Model gate** (`policies/aws_labs.guard`, `pricing/us-west-2.json`, `tools/policy_gate.py`), a **zero-credential stdio MCP server** (`tools/aws_labs_mcp.py`), **5 Agent Skills** (`.agents/skills/` + Claude Code & Antigravity plugin bundles), a **Live Local Python Architecture Studio** (`make serve-catalog`), **weekly automated AWS Data & AI Radar** (`.github/workflows/aws-radar.yml`), **100% offline CI with zero AWS credentials**, and **$0.00 AWS spend** for local exploration and testing.
+**Current footprint (`2026-12-25`):** **15 reference labs & blueprints** (1 live-verified baseline hardened to `v0.4.0`, 13 focused latest-service prototypes, and 1 composed 5-plane regulated AI pilot blueprint), **3 reusable CloudFormation modules**, **14-rule AWS Well-Architected Policy-as-Code, SARIF 2.1.0 & Template-to-Cost-Model gate** ([policy_gate.py](tools/policy_gate.py), [aws_labs.guard](policies/aws_labs.guard), [pricing/us-west-2.json](pricing/us-west-2.json)), a **zero-credential stdio MCP server** ([aws_labs_mcp.py](tools/aws_labs_mcp.py)), **5 Agent Skills**, a **Live Local Python Architecture Studio + TCO Scale Calculator** (`make serve-catalog`), **weekly self-updating AWS Data & AI Radar** ([aws-radar.yml](.github/workflows/aws-radar.yml)), **100% offline CI with zero AWS credentials**, and **$0.00 AWS spend**. See [docs/WAF_EXPERT_REVIEW.md](docs/WAF_EXPERT_REVIEW.md) for the full Well-Architected audit and pilot-hardening scorecard.
 
 ## Experimental prototype & disclaimer
 
@@ -11,7 +11,7 @@ A frugal, versioned Infrastructure-as-Code (IaC) research library for the **late
 - **Zero-AWS-spend offline default:** Every lab runs unit tests, strict `cfn-lint --parameters` checks, domain logic simulations, and negative controls completely locally with **$0.00 AWS spend**. Live sandbox applies require explicit `--sandbox-confirm yes-sandbox` and a 12-digit `--allowed-account-id`, use pay-per-use serverless defaults, and include verified teardown where any unknown or skipped check is never clean.
 - **No AWS affiliation:** Not affiliated with, sponsored by, or endorsed by Amazon Web Services.
 
-## Lab Library (14 AWS Data & AI Prototypes)
+## Lab Library (15 AWS Data & AI Prototypes & Pilot Blueprints)
 
 | # | Lab | Industry Scenario | Latest AWS Services (CloudFormation) | Evidence Tier | Est. Single Run / Idle* |
 | --- | --- | --- | --- | --- | --- |
@@ -28,7 +28,8 @@ A frugal, versioned Infrastructure-as-Code (IaC) research library for the **late
 | 11 | [agentcore-code-interpreter](labs/agentcore-code-interpreter/README.md) | Retail Merchandising & Forecasting | `AWS::BedrockAgentCore::CodeInterpreterCustom` (`SANDBOX`), `Evaluator` (`CodeBased` Lambda rubric) | Offline validated (`2026-12-24`) | ~$0.015 / $0.00 |
 | 12 | [clean-rooms-privacy-analytics](labs/clean-rooms-privacy-analytics/README.md) | Retail Media & Healthcare Cohorts | `AWS::CleanRooms::Collaboration`, `Membership`, `ConfiguredTable`, `PrivacyBudgetTemplate` (`DIFFERENTIAL_PRIVACY`) | Offline validated (`2026-12-24`) | ~$0.041 / $0.00 |
 | 13 | [s3-metadata-governance](labs/s3-metadata-governance/README.md) | Cybersecurity & Financial Data Governance | `AWS::S3::Bucket` (`MetadataConfiguration` V2 Journal + Inventory), Athena 100 MB cutoff, Lambda auditor | Offline validated (`2026-12-24`) | ~$0.006 / $0.00 |
-| 14 | [strands-agentcore-lakehouse](labs/strands-agentcore-lakehouse/README.md) | Enterprise Supply Chain & Manufacturing | `AWS::BedrockAgentCore::Runtime` (Python 3.13), Gateway Cedar `ENFORCE`, `AWS::S3Tables::Table` (`PutRows`) | Offline validated (`2026-12-24`) | ~$0.0145 / $0.00 |
+| 14 | [strands-agentcore-lakehouse](labs/strands-agentcore-lakehouse/README.md) | Enterprise Supply Chain & Manufacturing | `AWS::BedrockAgentCore::Runtime` (Python 3.13), Gateway Cedar `ENFORCE`, `AWS::S3Tables::Table` (`PutRows`) | Offline validated (`2026-12-24`) | ~$0.015 / $0.00 |
+| 15 | [regulated-claims-copilot](labs/regulated-claims-copilot/README.md) | Regulated Insurance & Healthcare (5-Plane Pilot Blueprint) | `S3Vectors` + `AutomatedReasoning` Guardrail + `AgentCore Runtime`/Cedar + `Aurora DSQL` + `Lambda Durable` + `S3Tables` (`PutRows`) | Offline validated (`2026-12-25`) | ~$0.0385 / $0.00 |
 
 *\*All price figures are unmeasured list-price estimates dated `2026-12-24` before any free tier or promotional credits. Never guaranteed.*
 

@@ -1,32 +1,24 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
+from typing import Any
 
 LAB_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAB_ROOT.parent.parent))
 sys.path.insert(0, str(LAB_ROOT / "src"))
 
-from supply_agent import lambda_handler, load_scenarios  # type: ignore[import-not-found]
+from supply_agent import (  # type: ignore[import-not-found]
+    invoke_strands_runtime,
+    lambda_handler,
+    load_scenarios,
+)
 
-from shared.aws_labs_core.lifecycle import load_manifest, run_cfn_lint
+from shared.aws_labs_core.lab_cli import run_validate_cli
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate Strands AgentCore Runtime + S3 Tables PutRows lab")
-    parser.add_argument("--run-id", default="StrandsVal01")
-    parser.add_argument("--offline", action="store_true", help="Zero-AWS-spend offline validation")
-    args = parser.parse_args()
-
-    manifest = load_manifest(LAB_ROOT)
-    lint_ok, lint_findings = run_cfn_lint(
-        LAB_ROOT / "infra" / "template.yaml",
-        parameters=[f"RunId={args.run_id}", "SandboxConfirm=yes-sandbox", "LogRetentionDays=7"],
-    )
-
+def _offline_checks(_run_id: str) -> list[dict[str, Any]]:
     scenarios = load_scenarios()
     results = []
     all_matched = True
@@ -48,27 +40,51 @@ def main() -> int:
             matched = matched and out["s3_tables_putrows"]["executed"] is False
         if not matched:
             all_matched = False
-        results.append({"event_id": sc["event_id"], "expected": sc["expected_decision"], "actual": out["authorization"]["decision"], "matched": matched})
-
-    checks = [
-        {"name": "cfn_lint_agentcore_runtime_and_s3_tables_clean", "passed": lint_ok, "findings": lint_findings},
-        {"name": "cedar_positive_and_negative_controls_match", "passed": all_matched and len(scenarios) == 3, "scenarios": results},
-    ]
-    passed = all(c["passed"] for c in checks)
-    print(
-        json.dumps(
+        results.append(
             {
-                "lab": manifest["slug"],
-                "run_id": args.run_id,
-                "mode": "offline" if args.offline else "live",
-                "summary": {"passed": passed, "check_count": len(checks)},
-                "checks": checks,
-            },
-            indent=2,
+                "event_id": sc["event_id"],
+                "expected": sc["expected_decision"],
+                "actual": out["authorization"]["decision"],
+                "matched": matched,
+            }
         )
+    bool_deny = lambda_handler({"mode": "offline", "warehouse_zone": "approved_zone", "quantity": True}, None)
+    return [
+        {
+            "id": "cedar_positive_and_negative_controls_match",
+            "pass": all_matched and len(scenarios) == 3,
+            "scenarios": results,
+        },
+        {
+            "id": "bool_quantity_rejected_by_cedar_guard",
+            "pass": bool_deny["authorization"]["decision"] == "DENY",
+        },
+    ]
+
+
+def _live_checks(_run_id: str, inventory: dict[str, Any], region: str) -> list[dict[str, Any]]:
+    outputs = inventory.get("outputs") or {}
+    runtime_arn = outputs.get("AgentRuntimeArn", "")
+    res = invoke_strands_runtime(
+        agent_runtime_arn=runtime_arn,
+        prompt_payload={"prompt": "Reorder 120 SERVO-AX9-TITANIUM for approved_zone US-WEST-A"},
+        region=region,
     )
-    return 0 if passed else 1
+    return [
+        {
+            "id": "live_agentcore_runtime_invoked",
+            "pass": res.get("status_code") == 200,
+            "runtime_session_id": res.get("runtime_session_id"),
+        }
+    ]
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(
+        run_validate_cli(
+            LAB_ROOT,
+            offline_runner=_offline_checks,
+            negative_control_desc="Embargoed warehouse zones and >500 quantities hard-denied by Cedar (-32002)",
+            live_runner=_live_checks,
+        )
+    )

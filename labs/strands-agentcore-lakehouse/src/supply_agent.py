@@ -20,13 +20,17 @@ MAX_APPROVED_QTY = 500
 
 
 def load_scenarios() -> list[dict[str, Any]]:
-    fp = Path(__file__).resolve().parent.parent / "fixtures" / "reorder_scenarios.json"
-    if fp.exists():
-        return json.loads(fp.read_text(encoding="utf-8"))
+    candidates = [
+        Path(__file__).resolve().parent.parent / "fixtures" / "reorder_scenarios.json",
+        Path(__file__).resolve().parent / "fixtures" / "reorder_scenarios.json",
+    ]
+    for fp in candidates:
+        if fp.exists():
+            return json.loads(fp.read_text(encoding="utf-8"))
     return []
 
 
-def evaluate_cedar_reorder_policy(warehouse_zone: str, quantity: int) -> dict[str, Any]:
+def evaluate_cedar_reorder_policy(warehouse_zone: str, quantity: Any) -> dict[str, Any]:
     """Mirror of the Cedar Gateway Policy (PermitReorder / ForbidReorder)."""
     if warehouse_zone != "approved_zone":
         return {
@@ -35,12 +39,12 @@ def evaluate_cedar_reorder_policy(warehouse_zone: str, quantity: int) -> dict[st
             "policy": "ForbidReorder",
             "reason": f"warehouse_zone '{warehouse_zone}' is not 'approved_zone'.",
         }
-    if not isinstance(quantity, int) or quantity < 1 or quantity > MAX_APPROVED_QTY:
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1 or quantity > MAX_APPROVED_QTY:
         return {
             "decision": "DENY",
             "error_code": -32002,
             "policy": "ForbidReorder",
-            "reason": f"quantity {quantity} violates Cedar bounds [1..{MAX_APPROVED_QTY}].",
+            "reason": f"quantity {quantity!r} violates Cedar bounds [1..{MAX_APPROVED_QTY}].",
         }
     return {
         "decision": "ALLOW",
@@ -105,10 +109,18 @@ def invoke_strands_runtime(
 
 
 def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
-    mode = str(event.get("mode") or os.environ.get("EXECUTION_MODE", "offline"))
+    force_offline = bool(event.get("force_offline"))
+    mode = "offline" if force_offline else str(event.get("mode") or os.environ.get("EXECUTION_MODE", "offline"))
     sku = str(event.get("sku") or "SERVO-AX9-TITANIUM")
     warehouse_zone = str(event.get("warehouse_zone") or "approved_zone")
-    quantity = int(event.get("quantity", 120))
+    raw_qty = event.get("quantity", 120)
+    if isinstance(raw_qty, bool):
+        quantity: Any = raw_qty
+    else:
+        try:
+            quantity = int(raw_qty)
+        except (ValueError, TypeError):
+            quantity = raw_qty
     event_id = str(event.get("event_id") or f"REORD-{uuid.uuid4().hex[:8].upper()}")
 
     auth = evaluate_cedar_reorder_policy(warehouse_zone, quantity)

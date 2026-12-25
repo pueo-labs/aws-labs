@@ -116,3 +116,46 @@ def test_studio_rejects_unknown_and_traversal_slugs(studio_base_url: str) -> Non
 
     status, body = _req(f"{studio_base_url}/api/lab/..%2Ftools/artifacts")
     assert status == 404
+
+    # Hidden repo files (.git, .runs) must be blocked over HTTP
+    status, body = _req(f"{studio_base_url}/.git/HEAD")
+    assert status == 403
+
+
+def test_studio_tco_calculator_and_fixed_invokes(studio_base_url: str) -> None:
+    status, bm = _req(f"{studio_base_url}/api/tco/benchmarks")
+    assert status == 200
+    assert "vector_rag" in bm.get("patterns", {})
+
+    for pattern in ("vector_rag", "serverless_sql", "prompt_routing", "iceberg_lakehouse"):
+        status, tco = _req(
+            f"{studio_base_url}/api/tco",
+            method="POST",
+            body={"pattern": pattern, "monthly_requests": 100_000, "corpus_gb": 10},
+        )
+        assert status == 200, tco
+        assert tco["estimated_savings_pct"] > 0
+        assert tco["frugal_monthly_usd"] < tco["comparator_monthly_usd"]
+
+    # Verify previously-crashing lambda-durable-agent and newly wired agentcore invoke cleanly
+    status, dur = _req(
+        f"{studio_base_url}/api/lab/lambda-durable-agent/invoke",
+        method="POST",
+        body={"mode": "offline"},
+    )
+    assert status == 200, dur
+    assert dur["execution_mode"] == "real_python_lambda_handler"
+
+    status, ac = _req(
+        f"{studio_base_url}/api/lab/agentcore/invoke",
+        method="POST",
+        body={"tool": "reserve_equipment", "item_id": "CAM-900", "gear_tier": "restricted"},
+    )
+    assert status == 200, ac
+    assert ac["result"]["policy_effect"] == "DENY"
+
+    # Verify agentcore-member-services exposes backend/ and webapp/ source files
+    status, art = _req(f"{studio_base_url}/api/lab/agentcore-member-services/artifacts")
+    assert status == 200
+    paths = [s["path"] for s in art["sources"]]
+    assert any("backend/" in p for p in paths) and any("webapp/" in p for p in paths)

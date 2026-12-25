@@ -177,10 +177,14 @@ def run_fixture_suite() -> list[dict[str, Any]]:
 
 def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     ctx = DurableContext()
-    case = event.get("case") or {}
+    case = event.get("case")
+    if not isinstance(case, dict) or "case_id" not in case:
+        fixture_cases = json.loads(FIXTURE_PATH.read_text(encoding="utf-8")).get("cases", [])
+        case = dict(fixture_cases[0]) if fixture_cases else {"case_id": "SYN-AE-001", "compound": "SynthCompound-A", "severity": "moderate", "narrative_summary": "Synthetic event."}
     res = run_regulatory_workflow(ctx, case, approval_signal=event.get("approval_signal"))
     table_name = os.environ.get("DOSSIER_TABLE", "").strip()
-    if table_name and case.get("case_id") and not event.get("force_offline"):
+    is_offline = bool(event.get("force_offline")) or str(event.get("mode", "")).lower() == "offline"
+    if table_name and case.get("case_id") and not is_offline:
         ddb = boto3.client("dynamodb", region_name=os.environ.get("AWS_REGION", "us-west-2"))
         rec_id = (res.get("filing") or {}).get("receipt_id", "")
         res["persisted"] = persist_dossier_filing(case["case_id"], res["status"], table_name=table_name, dynamodb_client=ddb, receipt_id=rec_id)

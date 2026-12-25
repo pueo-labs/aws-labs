@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Policy-as-Code Security, IAM Least-Privilege, FinOps & Template-to-Cost-Model Gate.
+"""Policy-as-Code Security, IAM Least-Privilege, WAF Pilot-Readiness, FinOps & Cost-Model Gate.
 
-Enforces 12 deterministic rules matching policies/aws_labs.guard and validates
-that every billable AWS::* CloudFormation resource declared in each lab's
-infra/template.yaml is explicitly accounted for in that lab's plan.py price_card
-using the centralized pricing/us-west-2.json catalog ($0.00 AWS spend).
+Enforces 14 deterministic AWS Well-Architected rules matching policies/aws_labs.guard,
+verifies every billable AWS::* CloudFormation resource is modeled in plan.py using
+pricing/us-west-2.json, and can emit industry-standard SARIF 2.1.0 security reports
+for GitHub Code Scanning / enterprise DevSecOps pipelines ($0.00 AWS spend).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +24,13 @@ LABS_DIR = REPO_ROOT / "labs"
 MODULES_DIR = REPO_ROOT / "modules"
 PRICING_CATALOG_PATH = REPO_ROOT / "pricing" / "us-west-2.json"
 GUARD_POLICY_PATH = REPO_ROOT / "policies" / "aws_labs.guard"
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+FORBIDDEN_MANAGED_POLICIES = (
+    "AdministratorAccess",
+    "PowerUserAccess",
+    "IAMFullAccess",
+)
 
 CFN_TAGS = [
     "!Ref",
@@ -109,6 +117,31 @@ def _resolve_param_default(value: Any, params: dict[str, Any]) -> Any:
     return value
 
 
+def _bucket_policy_enforces_tls(bucket_logical_id: str, resources: dict[str, Any]) -> bool:
+    """Return True if an AWS::S3::BucketPolicy targets bucket_logical_id and denies aws:SecureTransport == false."""
+    for res in resources.values():
+        if not isinstance(res, dict) or res.get("Type") != "AWS::S3::BucketPolicy":
+            continue
+        props = res.get("Properties") or {}
+        bref = props.get("Bucket")
+        matches_bucket = (
+            (isinstance(bref, dict) and bref.get("!Ref") == bucket_logical_id)
+            or bref == bucket_logical_id
+        )
+        if not matches_bucket:
+            continue
+        doc = props.get("PolicyDocument") or {}
+        for stmt in _as_list(doc.get("Statement")):
+            if not isinstance(stmt, dict) or stmt.get("Effect") != "Deny":
+                continue
+            cond = stmt.get("Condition") or {}
+            bool_cond = cond.get("Bool") or {}
+            sec = bool_cond.get("aws:SecureTransport")
+            if sec is False or str(sec).lower() == "false":
+                return True
+    return False
+
+
 def evaluate_template_rules(
     template: dict[str, Any],
     *,
@@ -116,7 +149,7 @@ def evaluate_template_rules(
     catalog: dict[str, Any] | None = None,
     plan_price_card: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
-    """Run all 12 Policy-as-Code rules against a parsed CloudFormation template."""
+    """Run all 14 Policy-as-Code & WAF pilot-readiness rules against a parsed CloudFormation template."""
     cat = catalog or load_pricing_catalog()
     findings: list[dict[str, str]] = []
     resources = template.get("Resources") or {}
@@ -143,13 +176,17 @@ def evaluate_template_rules(
         elif rtype in forbidden_types:
             fail("FINOPS_NO_NAT_GATEWAY", logical_id, f"Forbidden always-on/idle-burn resource type '{rtype}'.")
 
-        # Rules 1 & 2: IAM_NO_ADMIN_WILDCARD and IAM_NO_ROOT_TRUST
+        # Rules 1 & 2: IAM_NO_ADMIN_WILDCARD and IAM_NO_ROOT_TRUST (inline + ManagedPolicyArns)
         if rtype == "AWS::IAM::Role":
             trust_doc = props.get("AssumeRolePolicyDocument") or {}
             for stmt in _as_list(trust_doc.get("Statement")):
                 if isinstance(stmt, dict) and stmt.get("Effect") == "Allow":
                     if _has_root_principal(stmt.get("Principal")):
                         fail("IAM_NO_ROOT_TRUST", logical_id, "AssumeRolePolicyDocument must not trust account :root or '*' principal.")
+            for m_arn in _as_list(props.get("ManagedPolicyArns")):
+                arn_str = json.dumps(m_arn) if isinstance(m_arn, dict) else str(m_arn)
+                if any(bad in arn_str for bad in FORBIDDEN_MANAGED_POLICIES):
+                    fail("IAM_NO_ADMIN_WILDCARD", logical_id, f"IAM Role attaches overly broad managed policy '{arn_str}'.")
             for pol in _as_list(props.get("Policies")):
                 if not isinstance(pol, dict):
                     continue
@@ -181,7 +218,7 @@ def evaluate_template_rules(
             if not isinstance(ret, int) or ret <= 0 or ret > 7:
                 fail("FINOPS_LOG_RETENTION_BOUNDED", logical_id, f"LogGroup RetentionInDays must be an integer <= 7 (got {ret!r}).")
 
-        # Rule 6: SEC_S3_PRIVATE_AND_ENCRYPTED
+        # Rule 6 & Rule 13: SEC_S3_PRIVATE_AND_ENCRYPTED + SEC_S3_TLS_ONLY_BUCKET_POLICY
         if rtype == "AWS::S3::Bucket":
             if not props.get("BucketEncryption"):
                 fail("SEC_S3_PRIVATE_AND_ENCRYPTED", logical_id, "S3 bucket must configure BucketEncryption.")
@@ -196,6 +233,12 @@ def evaluate_template_rules(
                 )
             if not props.get("LifecycleConfiguration"):
                 fail("SEC_S3_PRIVATE_AND_ENCRYPTED", logical_id, "S3 bucket must set LifecycleConfiguration to auto-expire sandbox objects.")
+            if not _bucket_policy_enforces_tls(logical_id, resources):
+                fail(
+                    "SEC_S3_TLS_ONLY_BUCKET_POLICY",
+                    logical_id,
+                    f"S3 bucket '{logical_id}' must attach an AWS::S3::BucketPolicy denying aws:SecureTransport == false.",
+                )
 
         # Rule 7: SEC_COGNITO_ADMIN_CREATE_AND_LITE
         if rtype == "AWS::Cognito::UserPool":
@@ -205,7 +248,7 @@ def evaluate_template_rules(
             if admin_cfg.get("AllowAdminCreateUserOnly") is not True:
                 fail("SEC_COGNITO_ADMIN_CREATE_AND_LITE", logical_id, "Cognito UserPool must set AdminCreateUserConfig.AllowAdminCreateUserOnly: true.")
 
-        # Rule 8: SEC_AGENTCORE_MEMORY_DISABLED (plus Harness MemoryConfig / AllowedTools checks)
+        # Rule 8: SEC_AGENTCORE_MEMORY_DISABLED
         if rtype == "AWS::BedrockAgentCore::Harness":
             if props.get("MemoryConfiguration") or props.get("MemoryId"):
                 fail("SEC_AGENTCORE_MEMORY_DISABLED", logical_id, "AgentCore Harness must not enable managed Memory by default.")
@@ -245,7 +288,24 @@ def evaluate_template_rules(
                     f"Athena WorkGroup BytesScannedCutoffPerQuery must be <= 104857600 bytes (100 MB), got {cutoff!r}.",
                 )
 
-        # Rule 12: COST_MODEL_RESOURCE_COVERAGE (when scanning a lab with a plan.py price_card)
+        # Rule 14: OPS_LAMBDA_JSON_LOGGING_AND_TRACING (WAF Operational Excellence, $0 idle cost)
+        if rtype == "AWS::Lambda::Function":
+            log_cfg = props.get("LoggingConfig") or {}
+            trace_cfg = props.get("TracingConfig") or {}
+            if log_cfg.get("LogFormat") != "JSON":
+                fail(
+                    "OPS_LAMBDA_JSON_LOGGING_AND_TRACING",
+                    logical_id,
+                    "Lambda function must enable LoggingConfig.LogFormat: JSON for structured observability.",
+                )
+            if trace_cfg.get("Mode") not in {"PassThrough", "Active"}:
+                fail(
+                    "OPS_LAMBDA_JSON_LOGGING_AND_TRACING",
+                    logical_id,
+                    "Lambda function must enable TracingConfig.Mode: PassThrough (or Active) for X-Ray trace propagation.",
+                )
+
+        # Rule 12: COST_MODEL_RESOURCE_COVERAGE
         if plan_price_card is not None:
             if rtype in billable_catalog:
                 entry = billable_catalog[rtype]
@@ -262,7 +322,6 @@ def evaluate_template_rules(
                         logical_id,
                         f"Billable resource '{rtype}' ({entry['service']}) is deployed in template but missing from plan.py price_card.single_run (expected one of {accepted}, found {sorted(single_run_keys)}).",
                     )
-                # Ensure it is not falsely listed in excluded_by_default
                 excluded_lower = " ".join(str(x).lower() for x in (plan_price_card.get("excluded_by_default") or []))
                 if rtype == "AWS::DynamoDB::Table" and "durable database" in excluded_lower:
                     fail(
@@ -284,6 +343,44 @@ def evaluate_template_rules(
                 )
 
     return findings
+
+
+def to_sarif_210(report: dict[str, Any]) -> dict[str, Any]:
+    """Convert policy_gate findings into SARIF 2.1.0 for GitHub Code Scanning / DevSecOps."""
+    results = []
+    for f in report.get("findings", []):
+        src = f["source"]
+        uri = f"{src}/infra/template.yaml" if src.startswith("labs/") else f"{src}/template.yaml"
+        results.append(
+            {
+                "ruleId": f["rule"],
+                "level": "error",
+                "message": {"text": f"[{f['resource']}] {f['message']}"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": uri},
+                        }
+                    }
+                ],
+            }
+        )
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "aws-labs-policy-gate",
+                        "version": "1.1.0",
+                        "informationUri": "https://github.com/pueo-labs/aws-labs",
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
 
 
 def _load_lab_price_card(lab_dir: Path) -> dict[str, Any] | None:
@@ -309,7 +406,11 @@ def scan_repository(*, lab_slug: str | None = None) -> dict[str, Any]:
     targets: list[tuple[str, Path, dict[str, Any] | None]] = []
 
     if lab_slug:
-        lab_dir = LABS_DIR / lab_slug
+        if not SLUG_RE.match(lab_slug):
+            return {"passed": False, "error": f"Invalid lab slug '{lab_slug}'", "findings": []}
+        lab_dir = (LABS_DIR / lab_slug).resolve()
+        if lab_dir.parent != LABS_DIR.resolve():
+            return {"passed": False, "error": f"Invalid lab path '{lab_slug}'", "findings": []}
         tpl = lab_dir / "infra" / "template.yaml"
         if not tpl.exists():
             return {"passed": False, "error": f"Lab template not found: {tpl}", "findings": []}
@@ -346,7 +447,7 @@ def scan_repository(*, lab_slug: str | None = None) -> dict[str, Any]:
         "policy_pack": str(GUARD_POLICY_PATH.relative_to(REPO_ROOT)),
         "pricing_catalog": str(PRICING_CATALOG_PATH.relative_to(REPO_ROOT)),
         "pricing_snapshot_date": catalog.get("snapshot_date"),
-        "rules_enforced": 12,
+        "rules_enforced": 14,
         "targets_scanned": len(scanned),
         "passed": len(all_findings) == 0,
         "finding_count": len(all_findings),
@@ -356,13 +457,18 @@ def scan_repository(*, lab_slug: str | None = None) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Policy-as-Code security, FinOps, and cost-model coverage gate")
+    parser = argparse.ArgumentParser(description="14-rule WAF Policy-as-Code, FinOps, Cost-Model & SARIF gate")
     parser.add_argument("--lab", default=None, help="Optional single lab slug to scan")
-    parser.add_argument("--strict", action="store_true", help="Exit non-zero on any finding (default when findings exist)")
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero on any finding")
     parser.add_argument("--json", action="store_true", help="Emit JSON report")
+    parser.add_argument("--sarif", default=None, help="Optional path to write SARIF 2.1.0 report")
     args = parser.parse_args()
 
     report = scan_repository(lab_slug=args.lab)
+    if args.sarif:
+        sarif_path = Path(args.sarif)
+        sarif_path.parent.mkdir(parents=True, exist_ok=True)
+        sarif_path.write_text(json.dumps(to_sarif_210(report), indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     return 0 if report.get("passed", False) else 1
 

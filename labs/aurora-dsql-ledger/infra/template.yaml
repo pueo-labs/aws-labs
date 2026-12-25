@@ -60,6 +60,7 @@ Resources:
               - Sid: ConnectToRunClusterOnly
                 Effect: Allow
                 Action:
+                  - dsql:GetCluster
                   - dsql:DbConnectAdmin
                   - dsql:DbConnect
                 Resource: !GetAtt ClearingDsqlCluster.ResourceArn
@@ -67,6 +68,8 @@ Resources:
   ClearingLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/dsql-clearing-${RunId}"
       RetentionInDays: 1
@@ -82,8 +85,13 @@ Resources:
       Role: !GetAtt ClearingLambdaRole.Arn
       Timeout: 15
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
+          DSQL_CLUSTER_ID: !GetAtt ClearingDsqlCluster.Identifier
           DSQL_CLUSTER_ENDPOINT: !GetAtt ClearingDsqlCluster.Endpoint
           DSQL_CLUSTER_ARN: !GetAtt ClearingDsqlCluster.ResourceArn
       Code:

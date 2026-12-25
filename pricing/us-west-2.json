@@ -1,7 +1,8 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "region": "us-west-2",
   "snapshot_date": "2026-12-24",
+  "max_age_days": 30,
   "currency": "USD",
   "pricing_basis": "Public on-demand AWS list prices; $0.00 AWS spend in offline CI; no free-tier or promotional credits assumed.",
   "resource_cost_catalog": {
@@ -18,6 +19,7 @@
       "service": "Amazon Athena",
       "unit": "TB scanned (10 MB minimum per query)",
       "list_price_usd": 5.0,
+      "min_scan_mb": 10,
       "pricing_url": "https://aws.amazon.com/athena/pricing/",
       "accepted_plan_keys": ["athena_pruned_queries", "athena_metadata_audit_queries", "athena"]
     },
@@ -56,16 +58,17 @@
     "AWS::Bedrock::IntelligentPromptRouter": {
       "billable": true,
       "service": "Amazon Bedrock Intelligent Prompt Routing",
-      "unit": "routed model tokens (Nova Lite / Pro)",
-      "list_price_usd": 0.0008,
+      "unit": "$0.00 routing fee; billed only for routed Nova Lite/Pro tokens",
+      "list_price_usd": 0.0,
       "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
       "accepted_plan_keys": ["bedrock_routed_nova_inference", "bedrock_routed"]
     },
     "AWS::BedrockAgentCore::CodeInterpreterCustom": {
       "billable": true,
       "service": "Amazon Bedrock AgentCore Code Interpreter",
-      "unit": "vCPU-hour active execution",
+      "unit": "vCPU-hour active execution + $0.00945/GB-hour memory",
       "list_price_usd": 0.0895,
+      "memory_gb_hour_usd": 0.00945,
       "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
       "accepted_plan_keys": ["agentcore_code_interpreter_session", "code_interpreter"]
     },
@@ -88,8 +91,9 @@
     "AWS::BedrockAgentCore::Harness": {
       "billable": true,
       "service": "Amazon Bedrock AgentCore Harness / Runtime",
-      "unit": "vCPU-hour active execution",
+      "unit": "vCPU-hour active execution + $0.00945/GB-hour memory",
       "list_price_usd": 0.0895,
+      "memory_gb_hour_usd": 0.00945,
       "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
       "accepted_plan_keys": ["agentcore_runtime_microvm", "agentcore_runtime"]
     },
@@ -104,16 +108,18 @@
     "AWS::BedrockAgentCore::Runtime": {
       "billable": true,
       "service": "Amazon Bedrock AgentCore Runtime",
-      "unit": "vCPU-hour active execution + GB-hour memory",
+      "unit": "vCPU-hour active execution + $0.00945/GB-hour memory",
       "list_price_usd": 0.0895,
+      "memory_gb_hour_usd": 0.00945,
       "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
       "accepted_plan_keys": ["agentcore_runtime_microvm", "agentcore_runtime"]
     },
     "AWS::CleanRooms::Collaboration": {
       "billable": true,
       "service": "AWS Clean Rooms",
-      "unit": "CRPU-hour (minimum 60s per query)",
+      "unit": "CRPU-hour (32-CRPU x 60s minimum floor = $0.032/query)",
       "list_price_usd": 0.06,
+      "min_query_usd": 0.032,
       "pricing_url": "https://aws.amazon.com/clean-rooms/pricing/",
       "accepted_plan_keys": ["clean_rooms_crpu_queries", "clean_rooms"]
     },
@@ -128,16 +134,19 @@
     "AWS::DSQL::Cluster": {
       "billable": true,
       "service": "Amazon Aurora DSQL",
-      "unit": "1M DPU",
+      "unit": "1M DPU + $0.33/GB-month storage",
       "list_price_usd": 8.0,
+      "storage_gb_month_usd": 0.33,
       "pricing_url": "https://aws.amazon.com/rds/aurora/dsql/pricing/",
       "accepted_plan_keys": ["aurora_dsql_dpu", "dsql"]
     },
     "AWS::DynamoDB::Table": {
       "billable": true,
       "service": "Amazon DynamoDB On-Demand",
-      "unit": "1M write request units",
+      "unit": "1M WRU ($0.625) / 1M RRU ($0.125) / GB-mo ($0.25)",
       "list_price_usd": 0.625,
+      "rru_per_million_usd": 0.125,
+      "storage_gb_month_usd": 0.25,
       "pricing_url": "https://aws.amazon.com/dynamodb/pricing/on-demand/",
       "accepted_plan_keys": ["dynamodb_on_demand", "dynamodb_on_demand_and_logs", "lambda_s3_dynamodb", "dynamodb"]
     },
@@ -152,8 +161,10 @@
     "AWS::Lambda::Function": {
       "billable": true,
       "service": "AWS Lambda",
-      "unit": "1M requests + GB-second",
+      "unit": "1M requests ($0.20) + $0.0000166667/GB-sec + Durable checkpoint $0.000008/op",
       "list_price_usd": 0.2,
+      "gb_second_usd": 0.0000166667,
+      "durable_checkpoint_op_usd": 0.000008,
       "pricing_url": "https://aws.amazon.com/lambda/pricing/",
       "accepted_plan_keys": [
         "lambda_and_logs",
@@ -167,8 +178,9 @@
     "AWS::S3::Bucket": {
       "billable": true,
       "service": "Amazon S3 Standard",
-      "unit": "GB-month + 1,000 PUT requests",
+      "unit": "GB-month ($0.023) + S3 Metadata V2 journal $0.30/1M updates",
       "list_price_usd": 0.023,
+      "metadata_v2_journal_per_million_usd": 0.3,
       "pricing_url": "https://aws.amazon.com/s3/pricing/",
       "accepted_plan_keys": [
         "lambda_s3_dynamodb",
@@ -182,8 +194,9 @@
     "AWS::S3Tables::Table": {
       "billable": true,
       "service": "Amazon S3 Tables (Apache Iceberg)",
-      "unit": "GB-month + compaction + PutRows",
+      "unit": "GB-month ($0.0265) + compaction ($0.05/GB) + PutRows",
       "list_price_usd": 0.0265,
+      "compaction_gb_usd": 0.05,
       "pricing_url": "https://aws.amazon.com/s3/pricing/",
       "accepted_plan_keys": [
         "s3_tables_requests_and_compaction",
@@ -195,10 +208,52 @@
     "AWS::S3Vectors::Index": {
       "billable": true,
       "service": "Amazon S3 Vectors",
-      "unit": "GB ingested + 1M vector queries",
+      "unit": "storage $0.06/GB-mo + PUT $0.20/GB + query $0.004/1M calls",
       "list_price_usd": 0.2,
+      "storage_gb_month_usd": 0.06,
+      "query_per_million_usd": 0.004,
+      "query_tb_scanned_usd": 0.004,
       "pricing_url": "https://aws.amazon.com/s3/pricing/",
       "accepted_plan_keys": ["s3_vectors_put_and_query", "s3_vectors"]
+    }
+  },
+  "bedrock_models": {
+    "amazon.nova-lite-v1:0": {"input_per_1m_usd": 0.06, "output_per_1m_usd": 0.24},
+    "amazon.nova-pro-v1:0": {"input_per_1m_usd": 0.8, "output_per_1m_usd": 3.2},
+    "amazon.titan-embed-text-v2:0": {"input_per_1m_usd": 0.02, "output_per_1m_usd": 0.0}
+  },
+  "tco_benchmarks": {
+    "always_on_comparators_monthly_usd": {
+      "nat_gateway_single_az": 32.85,
+      "opensearch_serverless_2_ocu_floor": 350.4,
+      "aurora_provisioned_db_r6g_large": 189.8,
+      "ecs_fargate_always_on_1vcpu_2gb": 35.6
+    },
+    "patterns": {
+      "vector_rag": {
+        "title": "Vector Search: Amazon S3 Vectors vs OpenSearch Serverless (2 OCU floor)",
+        "frugal_service": "Amazon S3 Vectors",
+        "comparator_service": "OpenSearch Serverless (2 OCU min)",
+        "comparator_fixed_monthly_usd": 350.4
+      },
+      "serverless_sql": {
+        "title": "Transactional SQL: Amazon Aurora DSQL vs Aurora Provisioned (r6g.large)",
+        "frugal_service": "Amazon Aurora DSQL",
+        "comparator_service": "Aurora Provisioned (db.r6g.large)",
+        "comparator_fixed_monthly_usd": 189.8
+      },
+      "prompt_routing": {
+        "title": "LLM Inference: Intelligent Prompt Routing (75% Nova Lite / 25% Nova Pro) vs 100% Nova Pro",
+        "frugal_service": "Bedrock Intelligent Prompt Router",
+        "comparator_service": "Direct 100% Nova Pro",
+        "routed_lite_ratio": 0.75
+      },
+      "iceberg_lakehouse": {
+        "title": "Lakehouse Analytics: S3 Tables + Pruned Athena vs Unpruned Scans + Always-On Cluster",
+        "frugal_service": "S3 Tables + Athena 100 MB Cutoff",
+        "comparator_service": "Always-On Warehouse Node (24x7)",
+        "comparator_fixed_monthly_usd": 240.0
+      }
     }
   },
   "control_plane_zero_cost_types": [
@@ -219,6 +274,7 @@
     "AWS::BedrockAgentCore::PolicyEngine",
     "AWS::BedrockAgentCore::ResourcePolicy",
     "AWS::CleanRooms::ConfiguredTable",
+    "AWS::CleanRooms::ConfiguredTableAssociation",
     "AWS::CleanRooms::Membership",
     "AWS::CleanRooms::PrivacyBudgetTemplate",
     "AWS::Cognito::UserPoolClient",

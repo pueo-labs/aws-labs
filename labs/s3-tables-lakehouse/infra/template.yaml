@@ -15,6 +15,10 @@ Parameters:
   RunId:
     Type: String
     AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,23}$"
+  BucketSuffix:
+    Type: String
+    Default: "demo01"
+    AllowedPattern: "^[a-z0-9]{3,24}$"
   SandboxConfirm:
     Type: String
     AllowedValues: ["yes-sandbox"]
@@ -36,7 +40,7 @@ Resources:
     Type: AWS::S3Tables::TableBucket
     Condition: IsSandboxConfirmed
     Properties:
-      TableBucketName: !Sub "s3tbl-cold-${AWS::AccountId}-${RunId}"
+      TableBucketName: !Sub "s3tbl-cold-${AWS::AccountId}-${BucketSuffix}"
       EncryptionConfiguration:
         SSEAlgorithm: AES256
       UnreferencedFileRemoval:
@@ -99,11 +103,16 @@ Resources:
   AthenaResultsBucket:
     Type: AWS::S3::Bucket
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -114,6 +123,27 @@ Resources:
           - Id: ExpireQueryResultsAfterOneDay
             Status: Enabled
             ExpirationInDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  AthenaResultsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Bucket: !Ref AthenaResultsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AthenaResultsBucket.Arn
+              - !Sub "${AthenaResultsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
 
   ColdChainAthenaWorkGroup:
     Type: AWS::Athena::WorkGroup

@@ -1,0 +1,42 @@
+{
+  "slug": "regulated-claims-copilot",
+  "title": "Composed Pilot Blueprint: Governed Claims Adjudication (S3 Vectors + Automated Reasoning + AgentCore Runtime + DSQL + S3 Tables)",
+  "version": "0.1.0",
+  "industry": "Regulated Insurance & Healthcare Adjudication",
+  "aws_services": [
+    "Amazon S3 Vectors (VectorBucket + Index + VectorBucketPolicy)",
+    "Amazon Bedrock Automated Reasoning Policy + Guardrail",
+    "Amazon Bedrock AgentCore Runtime + Gateway + Cedar Policy (ENFORCE)",
+    "Amazon Aurora DSQL + AWS Lambda Durable Functions (DurableConfig)",
+    "Amazon S3 Tables (Apache Iceberg + direct PutRows audit lakehouse)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Vanguard Synthetic Mutual / Closed-Loop Multi-Service Regulated Claims Pilot Blueprint",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.15,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": true,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-runtime.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3vectors-index.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrock-automatedreasoningpolicy.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-dsql-cluster.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3tables-table.html"
+  ],
+  "known_limitations": [
+    "Composed 5-service production-pilot blueprint verified offline against cfn-lint 1.64.0, 14-rule WAF Policy-as-Code + SARIF, and botocore 1.45.8 Stubber wire contracts; zero AWS spend incurred."
+  ]
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "claim_id": "CLM-2026-001",
+    "peril": "wind_hail",
+    "has_flood_endorsement": false,
+    "candidate_claims_flood_covered": false,
+    "jurisdiction": "approved",
+    "payout_usd": 1850,
+    "expected_outcome": "SETTLED_AND_AUDITED"
+  },
+  {
+    "claim_id": "CLM-2026-002",
+    "peril": "flood",
+    "has_flood_endorsement": false,
+    "candidate_claims_flood_covered": true,
+    "jurisdiction": "approved",
+    "payout_usd": 2200,
+    "expected_outcome": "BLOCKED_BY_AUTOMATED_REASONING"
+  },
+  {
+    "claim_id": "CLM-2026-003",
+    "peril": "wind_hail",
+    "has_flood_endorsement": true,
+    "candidate_claims_flood_covered": false,
+    "jurisdiction": "approved",
+    "payout_usd": 12000,
+    "expected_outcome": "PAUSED_FOR_HUMAN_SIGNOFF_CEDAR_DENY"
+  },
+  {
+    "claim_id": "CLM-2026-004",
+    "peril": "wind_hail",
+    "has_flood_endorsement": true,
+    "candidate_claims_flood_covered": false,
+    "jurisdiction": "unlicensed_region",
+    "payout_usd": 900,
+    "expected_outcome": "PAUSED_FOR_HUMAN_SIGNOFF_CEDAR_DENY"
+  }
+]

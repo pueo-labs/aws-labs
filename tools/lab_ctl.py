@@ -16,6 +16,8 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LABS_DIR = REPO_ROOT / "labs"
 CATALOG_DIR = REPO_ROOT / "catalog"
+PRICING_PATH = REPO_ROOT / "pricing" / "us-west-2.json"
+ALLOWED_STATIC_ROOTS = ("catalog", "labs", "modules", "docs", "pricing", "policies")
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -30,7 +32,9 @@ def _lab_dirs() -> list[Path]:
 def _valid_lab_dir(slug: str) -> Path | None:
     if not slug or "/" in slug or "\\" in slug or ".." in slug:
         return None
-    candidate = LABS_DIR / slug
+    candidate = (LABS_DIR / slug).resolve()
+    if candidate.parent != LABS_DIR.resolve():
+        return None
     if candidate.is_dir() and (candidate / "manifest.json").exists():
         return candidate
     return None
@@ -74,7 +78,7 @@ def _load_lab_artifacts(lab_dir: Path) -> dict[str, Any]:
     template_yaml = tpl_path.read_text(encoding="utf-8") if tpl_path.exists() else ""
 
     source_files: list[dict[str, str]] = []
-    for sub in ("src", "lambda"):
+    for sub in ("src", "lambda", "backend", "webapp"):
         src_dir = lab_dir / sub
         if src_dir.is_dir():
             for py in sorted(src_dir.glob("*.py")):
@@ -118,7 +122,8 @@ def _invoke_lab_python(lab_dir: Path, payload: dict[str, Any]) -> dict[str, Any]
                 handler = getattr(mod, "lambda_handler", None)
                 if callable(handler):
                     event = dict(payload)
-                    event.setdefault("mode", "offline")
+                    event["mode"] = "offline"
+                    event["force_offline"] = True
                     result = handler(event, None)
                     return {
                         "slug": lab_dir.name,
@@ -128,8 +133,6 @@ def _invoke_lab_python(lab_dir: Path, payload: dict[str, Any]) -> dict[str, Any]
                         "result": result,
                     }
 
-    # Labs without a standalone lambda_handler (e.g. pure CloudFormation / Athena / Clean Rooms / AgentCore web)
-    # run their real offline validation harness instead.
     rc, data = _run_subprocess_json(
         [sys.executable, str(lab_dir / "scripts" / "validate.py"), "--run-id", "StudioInvoke01", "--offline"]
     )
@@ -142,8 +145,81 @@ def _invoke_lab_python(lab_dir: Path, payload: dict[str, Any]) -> dict[str, Any]
     }
 
 
+def compute_tco_comparison(
+    *,
+    pattern: str,
+    monthly_requests: int = 100_000,
+    corpus_gb: float = 5.0,
+    avg_tokens_per_req: int = 800,
+) -> dict[str, Any]:
+    """Compute monthly frugal serverless vs always-on comparator TCO from pricing/us-west-2.json."""
+    pricing = json.loads(PRICING_PATH.read_text(encoding="utf-8"))
+    benchmarks = pricing.get("tco_benchmarks") or {}
+    patterns = benchmarks.get("patterns") or {}
+    models = pricing.get("bedrock_models") or {}
+    cat = pricing.get("resource_cost_catalog") or {}
+
+    reqs = max(1, int(monthly_requests))
+    gb = max(0.1, float(corpus_gb))
+    toks = max(50, int(avg_tokens_per_req))
+
+    if pattern == "vector_rag":
+        s3v = cat["AWS::S3Vectors::Index"]
+        frugal = (gb * s3v["storage_gb_month_usd"]) + (reqs / 1_000_000 * s3v["query_per_million_usd"]) + ((reqs * 0.00001) * s3v["query_tb_scanned_usd"])
+        comp = float(patterns["vector_rag"]["comparator_fixed_monthly_usd"]) + (gb * 0.024)
+        meta = patterns["vector_rag"]
+    elif pattern == "serverless_sql":
+        dsql = cat["AWS::DSQL::Cluster"]
+        # Assume ~5 DPU per transactional request
+        frugal = ((reqs * 5) / 1_000_000 * dsql["list_price_usd"]) + (gb * dsql["storage_gb_month_usd"])
+        comp = float(patterns["serverless_sql"]["comparator_fixed_monthly_usd"]) + (gb * 0.10)
+        meta = patterns["serverless_sql"]
+    elif pattern == "prompt_routing":
+        lite = models["amazon.nova-lite-v1:0"]
+        pro = models["amazon.nova-pro-v1:0"]
+        in_m = (reqs * toks * 0.7) / 1_000_000
+        out_m = (reqs * toks * 0.3) / 1_000_000
+        cost_lite = in_m * lite["input_per_1m_usd"] + out_m * lite["output_per_1m_usd"]
+        cost_pro = in_m * pro["input_per_1m_usd"] + out_m * pro["output_per_1m_usd"]
+        ratio = float(patterns["prompt_routing"]["routed_lite_ratio"])
+        frugal = ratio * cost_lite + (1.0 - ratio) * cost_pro
+        comp = cost_pro
+        meta = patterns["prompt_routing"]
+    elif pattern == "iceberg_lakehouse":
+        s3t = cat["AWS::S3Tables::Table"]
+        athena = cat["AWS::Athena::WorkGroup"]
+        # Pruned query scans 14 MB (0.0000133 TB) per query; assume 1% of requests are analytic queries
+        queries = max(10, int(reqs * 0.01))
+        tb_scanned = queries * (14.0 / (1024 * 1024))
+        frugal = (gb * s3t["list_price_usd"]) + (tb_scanned * athena["list_price_usd"])
+        comp = float(patterns["iceberg_lakehouse"]["comparator_fixed_monthly_usd"]) + (gb * 0.023)
+        meta = patterns["iceberg_lakehouse"]
+    else:
+        return {"error": f"Unknown TCO pattern '{pattern}'", "supported_patterns": sorted(patterns.keys())}
+
+    savings_usd = max(0.0, comp - frugal)
+    savings_pct = round((savings_usd / comp) * 100.0, 1) if comp > 0 else 0.0
+    return {
+        "pattern": pattern,
+        "title": meta["title"],
+        "pricing_snapshot_date": pricing.get("snapshot_date"),
+        "free_tier_assumed": False,
+        "inputs": {
+            "monthly_requests": reqs,
+            "corpus_gb": gb,
+            "avg_tokens_per_req": toks,
+        },
+        "frugal_service": meta["frugal_service"],
+        "frugal_monthly_usd": round(frugal, 4),
+        "comparator_service": meta["comparator_service"],
+        "comparator_monthly_usd": round(comp, 4),
+        "estimated_monthly_savings_usd": round(savings_usd, 4),
+        "estimated_savings_pct": savings_pct,
+    }
+
+
 class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
-    """Serves static catalog assets plus live local Python Studio JSON APIs ($0 AWS spend)."""
+    """Serves safe static catalog assets plus live local Python Studio JSON APIs ($0 AWS spend)."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(REPO_ROOT), **kwargs)
@@ -170,6 +246,15 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
         parsed = json.loads(raw)
         return parsed if isinstance(parsed, dict) else {}
 
+    def _is_safe_static_path(self, url_path: str) -> bool:
+        clean = urllib.parse.unquote(url_path).lstrip("/")
+        if not clean:
+            return False
+        parts = [p for p in clean.split("/") if p]
+        if any(p.startswith(".") or p == ".." or p == "__pycache__" for p in parts):
+            return False
+        return parts[0] in ALLOWED_STATIC_ROOTS
+
     def do_GET(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
         if path == "/api/health":
@@ -185,6 +270,10 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
             return
         if path == "/api/labs":
             self._send_json(200, _list_labs_payload())
+            return
+        if path == "/api/tco/benchmarks":
+            pricing = json.loads(PRICING_PATH.read_text(encoding="utf-8"))
+            self._send_json(200, pricing.get("tco_benchmarks") or {})
             return
         if path.startswith("/api/lab/"):
             parts = path.strip("/").split("/")
@@ -205,10 +294,28 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
                     return
             self._send_json(404, {"error": f"Unknown API endpoint '{path}'"})
             return
+        if not self._is_safe_static_path(path):
+            self._send_json(403, {"error": f"Static access forbidden for '{path}'"})
+            return
         super().do_GET()
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if path == "/api/tco":
+            try:
+                body = self._read_json_body()
+            except json.JSONDecodeError as exc:
+                self._send_json(400, {"error": f"Invalid JSON body: {exc}"})
+                return
+            res = compute_tco_comparison(
+                pattern=str(body.get("pattern") or "vector_rag"),
+                monthly_requests=int(body.get("monthly_requests") or 100_000),
+                corpus_gb=float(body.get("corpus_gb") or 5.0),
+                avg_tokens_per_req=int(body.get("avg_tokens_per_req") or 800),
+            )
+            self._send_json(200 if "error" not in res else 400, res)
+            return
+
         parts = path.strip("/").split("/")
         if len(parts) == 4 and parts[0] == "api" and parts[1] == "lab":
             slug, action = parts[2], parts[3]

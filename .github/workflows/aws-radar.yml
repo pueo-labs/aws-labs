@@ -7,10 +7,11 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   radar-scan:
-    name: Pull Live AWS Data & AI Launches & Schema Inventory
+    name: Pull Live AWS Data & AI Launches, CFN Diff & Price Drift
     runs-on: ubuntu-latest
     env:
       AWS_EC2_METADATA_DISABLED: "true"
@@ -26,23 +27,47 @@ jobs:
       - name: Install cfn-lint for latest CloudFormation schema inspection
         run: pip install --upgrade cfn-lint PyYAML
 
-      - name: Fetch live AWS What's New Data & AI launches (public RSS, $0 AWS spend)
+      - name: Fetch live AWS What's New RSS, CFN coverage diff, and price drift ($0 AWS spend)
         run: |
           mkdir -p radar_artifacts
-          python tools/aws_research.py whats-new --topic data-ai --limit 30 > radar_artifacts/whats-new-data-ai.json
-          python tools/aws_research.py cfn-schema --search AWS::Bedrock > radar_artifacts/cfn-bedrock.json
-          python tools/aws_research.py cfn-schema --search AWS::S3 > radar_artifacts/cfn-s3.json
-          python tools/aws_research.py cfn-schema --search AWS::DSQL > radar_artifacts/cfn-dsql.json
+          python tools/aws_research.py whats-new --topic data-ai --limit 25 > radar_artifacts/whats-new-data-ai.json
+          python tools/aws_research.py radar-diff --markdown-out radar_artifacts/cfn-coverage.md > radar_artifacts/cfn-coverage.json
+          python tools/aws_research.py price-drift --live-index > radar_artifacts/price-drift.json || true
           python -c '
           import json
           wn = json.load(open("radar_artifacts/whats-new-data-ai.json"))
-          lines = [f"# Weekly AWS Data & AI Radar ({wn[\"fetched_at\"][:10]})", "", f"Matched **{wn[\"count\"]}** recent Data & AI launches:", ""]
-          for item in wn["items"]:
+          cov = json.load(open("radar_artifacts/cfn-coverage.json"))
+          pd = json.load(open("radar_artifacts/price-drift.json"))
+          lines = [
+              f"# Weekly AWS Data & AI Radar ({wn[\"fetched_at\"][:10]})",
+              "",
+              f"- **Flagship CFN Data & AI Coverage:** {cov[\"covered_count\"]} / {cov[\"focus_cfn_total\"]} ({cov[\"coverage_pct\"]}%) across `{pd[\"lab_count\"]}` labs",
+              f"- **Pricing Catalog Freshness:** `{pd[\"snapshot_date\"]}` (age {pd[\"age_days\"]}d / max {pd[\"max_age_days\"]}d, passed=`{pd[\"passed\"]}`)",
+              "",
+              "## Recent AWS What'\''s New Data & AI Launches",
+              "",
+          ]
+          for item in wn["items"][:15]:
               kws = ", ".join(item["matched_keywords"])
               lines.append(f"- **{item[\"pub_date\"]}** - [{item[\"title\"]}]({item[\"link\"]}) (`{kws}`)")
+          lines.extend(["", "## Top Uncovered Flagship CFN Types (Next Lab Candidates)", ""])
+          for t in cov["uncovered_candidates"][:20]:
+              lines.append(f"- `{t}`")
           open("radar_artifacts/RADAR_SUMMARY.md", "w").write("\n".join(lines) + "\n")
           '
           cat radar_artifacts/RADAR_SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sync single rolling Radar Digest GitHub Issue (no duplicate spam)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="[Automated Radar] Weekly AWS Data & AI Launches & CFN Coverage"
+          EXISTING=$(gh issue list --state open --search "in:title \"${TITLE}\"" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --body-file radar_artifacts/RADAR_SUMMARY.md
+          else
+            gh issue create --title "$TITLE" --body-file radar_artifacts/RADAR_SUMMARY.md
+          fi
 
       - name: Upload radar report artifact
         uses: actions/upload-artifact@v4

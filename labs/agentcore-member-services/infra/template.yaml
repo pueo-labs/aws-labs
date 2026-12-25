@@ -311,6 +311,10 @@ Resources:
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 15
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
           LAB_SLUG: agentcore-member-services
@@ -749,6 +753,10 @@ Resources:
       Role: !GetAtt WebAppExecutionRole.Arn
       Timeout: 29
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
           LAB_SLUG: agentcore-member-services

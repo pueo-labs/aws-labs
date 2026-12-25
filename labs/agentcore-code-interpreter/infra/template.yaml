@@ -84,6 +84,8 @@ Resources:
   EvaluatorLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/acci-eval-${RunId}"
       RetentionInDays: 1
@@ -99,6 +101,10 @@ Resources:
       Role: !GetAtt EvaluatorLambdaRole.Arn
       Timeout: 15
       MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Code:
         ZipFile: |
           def lambda_handler(event, context):

@@ -70,17 +70,53 @@
       <section class="card" id="live-studio-card">
         <h3>5. Live Local Python Architecture Studio ($0.00 AWS Spend)</h3>
         <p class="muted small-note" id="live-studio-status">
-          Static file:// preview mode. Start <code>make serve-catalog</code> to execute real <code>validate.py</code>, 12-rule <code>policy_gate.py</code>, <code>plan.py</code>, and real Python handlers directly from this browser.
+          Static file:// preview mode. Start <code>make serve-catalog</code> to execute real <code>validate.py</code>, 14-rule <code>policy_gate.py</code>, <code>plan.py</code>, and custom JSON payloads against real Python handlers directly from this browser.
         </p>
+        <div class="controls">
+          <label for="studio-payload" style="width:100%;align-items:flex-start;flex-direction:column;">
+            <span>Custom JSON Payload for Real Python Handler Invocation:</span>
+            <textarea id="studio-payload" rows="3" style="width:100%;font-family:ui-monospace,monospace;font-size:0.8rem;padding:0.45rem;border:1px solid var(--line);border-radius:5px;">{"mode": "offline"}</textarea>
+          </label>
+        </div>
         <div class="sim-actions" id="live-studio-actions">
           <button type="button" class="primary" id="btn-live-validate" disabled>Run Real validate.py --offline</button>
-          <button type="button" id="btn-live-audit" disabled>Run 12-Rule Policy &amp; Cost Gate</button>
+          <button type="button" id="btn-live-audit" disabled>Run 14-Rule WAF Policy &amp; Cost Gate</button>
           <button type="button" id="btn-live-plan" disabled>Run Real plan.py</button>
           <button type="button" id="btn-live-invoke" disabled>Invoke Real Python Handler</button>
           <button type="button" id="btn-live-cfn" disabled>Inspect CloudFormation YAML</button>
           <button type="button" id="btn-live-src" disabled>Inspect Python Handler Source</button>
         </div>
         <pre id="live-studio-output" class="console small">Waiting for local studio backend (/api/health)...</pre>
+      </section>
+
+      <section class="card" id="tco-studio-card">
+        <h3>6. Scale &amp; Architecture TCO Tradeoff Calculator (pricing/us-west-2.json)</h3>
+        <p class="muted small-note">Compare frugal pay-per-use serverless AWS Data &amp; AI patterns against traditional always-on baselines across production scale tiers (list prices, no free tier assumed).</p>
+        <div class="controls">
+          <label>Pattern:
+            <select id="tco-pattern">
+              <option value="vector_rag">S3 Vectors vs OpenSearch Serverless (2 OCU)</option>
+              <option value="serverless_sql">Aurora DSQL vs Aurora Provisioned (r6g.large)</option>
+              <option value="prompt_routing">Intelligent Prompt Router vs 100% Nova Pro</option>
+              <option value="iceberg_lakehouse">S3 Tables + Athena Cutoff vs 24x7 Warehouse</option>
+            </select>
+          </label>
+          <label>Monthly Requests:
+            <select id="tco-reqs">
+              <option value="1000">1,000 / mo (Sandbox / Pilot)</option>
+              <option value="100000" selected>100,000 / mo (Production Pilot)</option>
+              <option value="1000000">1,000,000 / mo (Growth)</option>
+              <option value="10000000">10,000,000 / mo (Enterprise Scale)</option>
+            </select>
+          </label>
+          <label>Corpus (GB):
+            <input id="tco-gb" type="number" min="1" max="5000" value="10" style="width:80px;" />
+          </label>
+        </div>
+        <div class="sim-actions">
+          <button type="button" class="primary" id="btn-run-tco">Compare Monthly TCO</button>
+        </div>
+        <pre id="tco-output" class="console small"></pre>
       </section>
     </main>
   </div>

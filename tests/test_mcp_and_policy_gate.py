@@ -19,6 +19,7 @@ from tools.policy_gate import (
     evaluate_template_rules,
     load_pricing_catalog,
     scan_repository,
+    to_sarif_210,
 )
 
 
@@ -237,10 +238,68 @@ def test_policy_gate_passes_entire_repository() -> None:
             {"Resources": {"UnmodeledDsql": {"Type": "AWS::DSQL::Cluster", "Properties": {"DeletionProtectionEnabled": False}}}},
             {"single_run": {"lambda_and_logs": {"estimate_usd": 0.001}}, "excluded_by_default": ["NAT Gateway"]},
         ),
+        (
+            "SEC_S3_TLS_ONLY_BUCKET_POLICY",
+            {
+                "Resources": {
+                    "NoTlsBucket": {
+                        "Type": "AWS::S3::Bucket",
+                        "Properties": {
+                            "BucketEncryption": {"ServerSideEncryptionConfiguration": []},
+                            "PublicAccessBlockConfiguration": {
+                                "BlockPublicAcls": True,
+                                "BlockPublicPolicy": True,
+                                "IgnorePublicAcls": True,
+                                "RestrictPublicBuckets": True,
+                            },
+                            "LifecycleConfiguration": {"Rules": [{"Status": "Enabled", "ExpirationInDays": 1}]},
+                        },
+                    }
+                }
+            },
+            None,
+        ),
+        (
+            "OPS_LAMBDA_JSON_LOGGING_AND_TRACING",
+            {"Resources": {"UnobservedLambda": {"Type": "AWS::Lambda::Function", "Properties": {"Runtime": "python3.12"}}}},
+            None,
+        ),
+        (
+            "IAM_NO_ADMIN_WILDCARD",
+            {
+                "Resources": {
+                    "AdminManagedRole": {
+                        "Type": "AWS::IAM::Role",
+                        "Properties": {
+                            "AssumeRolePolicyDocument": {"Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}}]},
+                            "ManagedPolicyArns": ["arn:aws:iam::aws:policy/AdministratorAccess"],
+                        },
+                    }
+                }
+            },
+            None,
+        ),
     ],
 )
-def test_policy_gate_catches_all_12_mutants(expected_rule: str, template: dict, price_card: dict | None) -> None:
+def test_policy_gate_catches_all_14_mutants(expected_rule: str, template: dict, price_card: dict | None) -> None:
     catalog = load_pricing_catalog()
     findings = evaluate_template_rules(template, source_name="mutant", catalog=catalog, plan_price_card=price_card)
     triggered = {f["rule"] for f in findings}
     assert expected_rule in triggered, f"Expected {expected_rule} in {findings}"
+
+
+def test_sarif_210_export_and_mcp_traversal_blocked() -> None:
+    report = scan_repository()
+    sarif = to_sarif_210(report)
+    assert sarif["version"] == "2.1.0"
+    assert sarif["runs"][0]["results"] == []
+
+    # Verify MCP server blocks path traversal on lab slug and offline_xml
+    responses = _call_mcp_session(
+        [
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "aws_lab_validate_offline", "arguments": {"lab": "../../tools"}}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "aws_whats_new_data_ai", "arguments": {"offline_xml": "/etc/passwd"}}},
+        ]
+    )
+    assert responses[0]["result"]["isError"] is True
+    assert responses[1]["result"]["isError"] is True

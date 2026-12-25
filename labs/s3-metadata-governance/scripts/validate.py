@@ -1,62 +1,61 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import argparse
-import json
 import sys
 from pathlib import Path
+from typing import Any
 
 LAB_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAB_ROOT.parent.parent))
 sys.path.insert(0, str(LAB_ROOT / "src"))
 
-from metadata_auditor import lambda_handler  # type: ignore[import-not-found]
+from metadata_auditor import lambda_handler, run_aws_metadata_audit  # type: ignore[import-not-found]
 
-from shared.aws_labs_core.lifecycle import load_manifest, run_cfn_lint
+from shared.aws_labs_core.lab_cli import run_validate_cli
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate S3 Metadata V2 PII governance lab")
-    parser.add_argument("--run-id", default="MetaVal01")
-    parser.add_argument("--offline", action="store_true", help="Zero-AWS-spend offline validation")
-    args = parser.parse_args()
-
-    manifest = load_manifest(LAB_ROOT)
-    lint_ok, lint_findings = run_cfn_lint(
-        LAB_ROOT / "infra" / "template.yaml",
-        parameters=[f"RunId={args.run_id}", "SandboxConfirm=yes-sandbox", "BucketSuffix=metaval01", "LogRetentionDays=7"],
-    )
+def _offline_checks(_run_id: str) -> list[dict[str, Any]]:
     pos = lambda_handler({"mode": "offline", "partition_pruned": True}, None)["audit"]
     neg = lambda_handler({"mode": "offline", "partition_pruned": False}, None)["audit"]
-
-    checks = [
-        {"name": "cfn_lint_s3_metadata_v2_clean", "passed": lint_ok, "findings": lint_findings},
+    return [
         {
-            "name": "positive_control_flags_exact_pii_violations",
-            "passed": pos["status"] == "SUCCEEDED" and pos["violation_count"] == 2 and pos["compliant_count"] == 2,
+            "id": "positive_control_flags_exact_pii_violations",
+            "pass": pos["status"] == "SUCCEEDED" and pos["violation_count"] == 2 and pos["compliant_count"] == 2,
             "violation_count": pos["violation_count"],
         },
         {
-            "name": "negative_control_athena_100mb_cutoff_cancels_unpruned_scan",
-            "passed": neg["status"] == "CANCELLED_BY_WORKGROUP_CUTOFF",
+            "id": "negative_control_athena_100mb_cutoff_cancels_unpruned_scan",
+            "pass": neg["status"] == "CANCELLED_BY_WORKGROUP_CUTOFF",
             "bytes_scanned": neg["bytes_scanned"],
         },
     ]
-    passed = all(c["passed"] for c in checks)
-    print(
-        json.dumps(
-            {
-                "lab": manifest["slug"],
-                "run_id": args.run_id,
-                "mode": "offline" if args.offline else "live",
-                "summary": {"passed": passed, "check_count": len(checks)},
-                "checks": checks,
-            },
-            indent=2,
-        )
+
+
+def _live_checks(_run_id: str, inventory: dict[str, Any], region: str) -> list[dict[str, Any]]:
+    outputs = inventory.get("outputs") or {}
+    bucket = outputs.get("VaultBucketName", "")
+    workgroup = outputs.get("AthenaWorkGroupName", "")
+    res = run_aws_metadata_audit(
+        bucket_name=bucket,
+        workgroup=workgroup,
+        query_string="SELECT key, encryption_status FROM aws_s3_metadata.journal LIMIT 10",
+        region=region,
     )
-    return 0 if passed else 1
+    return [
+        {
+            "id": "live_s3_metadata_v2_and_athena_query_submitted",
+            "pass": bool(res.get("query_execution_id")),
+            "query_execution_id": res.get("query_execution_id"),
+        }
+    ]
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(
+        run_validate_cli(
+            LAB_ROOT,
+            offline_runner=_offline_checks,
+            negative_control_desc="Unpruned S3 Metadata V2 scan cancelled by 100 MB Athena WorkGroup cutoff",
+            live_runner=_live_checks,
+        )
+    )

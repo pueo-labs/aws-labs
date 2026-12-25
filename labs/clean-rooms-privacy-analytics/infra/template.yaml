@@ -35,11 +35,16 @@ Resources:
   CohortDataBucket:
     Type: AWS::S3::Bucket
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -50,6 +55,27 @@ Resources:
           - Id: ExpireSyntheticCohortAfterOneDay
             Status: Enabled
             ExpirationInDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  CohortDataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Bucket: !Ref CohortDataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt CohortDataBucket.Arn
+              - !Sub "${CohortDataBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
 
   CohortGlueDatabase:
     Type: AWS::Glue::Database

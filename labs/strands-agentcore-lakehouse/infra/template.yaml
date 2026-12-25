@@ -9,10 +9,19 @@ Parameters:
     Type: String
     AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,20}$"
     Description: Short run identifier for sandbox stack isolation.
+  BucketSuffix:
+    Type: String
+    Default: "demo01"
+    AllowedPattern: "^[a-z0-9]{3,20}$"
+    Description: Lowercase suffix for S3 Tables bucket naming.
   SandboxConfirm:
     Type: String
     Default: "yes-sandbox"
     AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
   LogRetentionDays:
     Type: Number
     Default: 7
@@ -25,11 +34,16 @@ Resources:
   RuntimeCodeBucket:
     Type: AWS::S3::Bucket
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -40,12 +54,33 @@ Resources:
           - Id: ExpireRuntimeArtifactsAfter1Day
             Status: Enabled
             ExpirationInDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  RuntimeCodeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Bucket: !Ref RuntimeCodeBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt RuntimeCodeBucket.Arn
+              - !Sub "${RuntimeCodeBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
 
   SupplyTableBucket:
     Type: AWS::S3Tables::TableBucket
     Condition: IsSandboxConfirmed
     Properties:
-      TableBucketName: !Sub "atlas-supply-${AWS::AccountId}-${RunId}"
+      TableBucketName: !Sub "atlas-supply-${AWS::AccountId}-${BucketSuffix}"
       EncryptionConfiguration:
         SSEAlgorithm: AES256
       UnreferencedFileRemoval:
@@ -95,6 +130,8 @@ Resources:
   SupplyToolLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/atlas-supply-tool-${RunId}"
       RetentionInDays: !Ref LogRetentionDays
@@ -120,7 +157,7 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub "${SupplyToolLogGroup.Arn}:*"
+                Resource: !GetAtt SupplyToolLogGroup.Arn
               - Effect: Allow
                 Action:
                   - s3tables:GetTable
@@ -138,8 +175,13 @@ Resources:
       Role: !GetAtt SupplyToolRole.Arn
       Timeout: 30
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
+          EXECUTION_MODE: aws
           REORDER_TABLE_ARN: !GetAtt ReorderEventsTable.TableARN
       Code:
         ZipFile: |

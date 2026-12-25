@@ -413,7 +413,7 @@
       idleDayUsd: 0.0,
       dedicatedPreview: "./agentcore/",
       cfnTypes: ["AWS::BedrockAgentCore::Harness", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::PolicyEngine", "AWS::BedrockAgentCore::Policy"],
-      botoOps: ["bedrock-agentcore:InvokeHarness", "bedrock-agentcore:InvokeGateway (MCP SigV4)"],
+      botoOps: ["bedrock-agentcore:InvokeHarness", "SigV4 MCP HTTP POST /mcp (Gateway Policy ENFORCE)"],
       renderSim(controlsEl, actionsEl, outEl) {
         controlsEl.innerHTML = `<span class="muted">Full dedicated preview available via "Open Dedicated Preview" button above.</span>`;
         actionsEl.innerHTML = `<button class="primary" id="e1">Reserve REC-204 (standard)</button><button class="danger" id="e2">Negative: Reserve CAM-900 (restricted)</button>`;
@@ -432,7 +432,7 @@
       idleDayUsd: 0.0,
       dedicatedPreview: "./agentcore-member-services/",
       cfnTypes: ["AWS::BedrockAgentCore::Harness", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::Policy", "AWS::DynamoDB::Table", "AWS::Cognito::UserPool (LITE)", "AWS::ApiGatewayV2::Api"],
-      botoOps: ["bedrock-agentcore:InvokeHarness", "bedrock-agentcore:InvokeGateway", "bedrock-runtime:Converse", "dynamodb:PutItem", "logs:FilterLogEvents"],
+      botoOps: ["bedrock-agentcore:InvokeHarness", "SigV4 MCP HTTP POST /mcp (Gateway Policy ENFORCE)", "bedrock-runtime:Converse", "dynamodb:PutItem", "logs:FilterLogEvents"],
       renderSim(controlsEl, actionsEl, outEl) {
         controlsEl.innerHTML = `<label>Requested Loan Disbursement ($): <input type="number" id="ms-amt" value="2500" /></label>`;
         const run = () => {
@@ -504,9 +504,9 @@
       industry: "Enterprise Supply Chain & Manufacturing",
       tier: "Offline validated (wire-tested)",
       scenario: "Atlas Synthetic Manufacturing: Python 3.13 AgentCore Runtime + Cedar Gateway ENFORCE + direct s3tables:PutRows streaming into Iceberg.",
-      singleRunUsd: 0.0145,
+      singleRunUsd: 0.015,
       idleDayUsd: 0.0,
-      cfnTypes: ["AWS::BedrockAgentCore::Runtime", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::PolicyEngine", "AWS::BedrockAgentCore::Policy", "AWS::S3Tables::Table"],
+      cfnTypes: ["AWS::BedrockAgentCore::Runtime", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::PolicyEngine", "AWS::BedrockAgentCore::Policy", "AWS::S3Tables::TableBucket", "AWS::S3Tables::Table", "AWS::S3::Bucket", "AWS::Lambda::Function"],
       botoOps: ["bedrock-agentcore:InvokeAgentRuntime", "s3tables:PutRows (JSON)", "s3tables:GetTable"],
       renderSim(controlsEl, actionsEl, outEl) {
         controlsEl.innerHTML = `
@@ -534,6 +534,52 @@
         document.getElementById("sr1").onclick = run;
         document.getElementById("sr2").onclick = () => { document.getElementById("st-zone").value = "embargoed_zone"; run(); };
         document.getElementById("sr3").onclick = () => { document.getElementById("st-zone").value = "approved_zone"; document.getElementById("st-qty").value = 1500; run(); };
+        run();
+      }
+    },
+    {
+      slug: "regulated-claims-copilot",
+      title: "Composed 5-Plane Pilot: Regulated Claims Adjudication Copilot",
+      industry: "Regulated Insurance & Healthcare Adjudication",
+      tier: "Offline validated (5-plane pilot blueprint)",
+      scenario: "Vanguard Synthetic Mutual: S3 Vectors + Automated Reasoning Guardrail + AgentCore Runtime/Cedar + Aurora DSQL + Lambda Durable + S3 Tables PutRows.",
+      singleRunUsd: 0.0385,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::S3Vectors::Index", "AWS::Bedrock::AutomatedReasoningPolicy", "AWS::Bedrock::Guardrail", "AWS::BedrockAgentCore::Runtime", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::Policy", "AWS::DSQL::Cluster", "AWS::Lambda::Function (DurableConfig)", "AWS::S3Tables::Table"],
+      botoOps: ["s3vectors:QueryVectors", "bedrock-runtime:ApplyGuardrail", "dsql:GetCluster", "s3tables:PutRows (JSON)"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label><input type="checkbox" id="rc-flood" /> Has Flood Endorsement</label>
+          <label><input type="checkbox" id="rc-claim-flood" /> LLM Claims Flood Covered</label>
+          <label>Jurisdiction:
+            <select id="rc-jur">
+              <option value="approved">approved</option>
+              <option value="unlicensed_region">unlicensed_region</option>
+            </select>
+          </label>
+          <label>Payout ($): <input type="number" id="rc-pay" value="1850" min="0" max="50000" /></label>
+        `;
+        const run = () => {
+          const hasFlood = document.getElementById("rc-flood").checked;
+          const claimsFlood = document.getElementById("rc-claim-flood").checked;
+          const jur = document.getElementById("rc-jur").value;
+          const pay = Number(document.getElementById("rc-pay").value || 0);
+          const arValid = !(claimsFlood && !hasFlood);
+          const cedarAllow = jur === "approved" && pay >= 1 && pay <= 5000;
+          const outcome = !arValid ? "BLOCKED_BY_AUTOMATED_REASONING" : (!cedarAllow ? "PAUSED_FOR_HUMAN_SIGNOFF_CEDAR_DENY" : "SETTLED_AND_AUDITED");
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_5_PLANE_PILOT",
+            outcome,
+            plane_2_reasoning_finding: arValid ? "VALID" : "INVALID",
+            plane_3_cedar_decision: !arValid ? "NOT_REACHED" : (cedarAllow ? "ALLOW" : "DENY (-32002)"),
+            plane_4_dsql_committed: outcome === "SETTLED_AND_AUDITED",
+            plane_5_s3tables_putrows_audit: 1
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="rc1">Run 5-Plane Adjudication</button><button class="danger" id="rc2">Negative: Flood Hallucination</button><button class="danger" id="rc3">Negative: $12,000 Escalation</button>`;
+        document.getElementById("rc1").onclick = run;
+        document.getElementById("rc2").onclick = () => { document.getElementById("rc-flood").checked = false; document.getElementById("rc-claim-flood").checked = true; run(); };
+        document.getElementById("rc3").onclick = () => { document.getElementById("rc-claim-flood").checked = false; document.getElementById("rc-jur").value = "approved"; document.getElementById("rc-pay").value = 12000; run(); };
         run();
       }
     }
@@ -570,7 +616,8 @@
     "agentcore": { src: "Crew Gear Request", ctrl: "AgentCore Gateway Cedar ENFORCE", svc: "Harness + Lambda Gear Cage", allow: "Standard REC-204 Reserved", deny: "Restricted CAM-900 (-32002)" },
     "agentcore-member-services": { src: "Cognito LITE Web UI", ctrl: "Gateway Cedar (1 <= USD <= 5000)", svc: "Harness + DynamoDB Ledger", allow: "<= $5,000 Posted to Ledger", deny: "> $5,000 / <= $0 (-32002)" },
     "s3-metadata-governance": { src: "S3 Object Mutations", ctrl: "S3 Metadata V2 + Athena 100 MB", svc: "Journal/Inventory + Lambda", allow: "2 PII Violations Flagged", deny: "Unpruned Scan Cancelled" },
-    "strands-agentcore-lakehouse": { src: "Supply Reorder Event", ctrl: "AgentCore Runtime + Cedar ENFORCE", svc: "S3 Tables PutRows (Iceberg)", allow: "Approved Zone PutRows = 1", deny: "Embargoed / >500 (-32002)" }
+    "strands-agentcore-lakehouse": { src: "Supply Reorder Event", ctrl: "AgentCore Runtime + Cedar ENFORCE", svc: "S3 Tables PutRows (Iceberg)", allow: "Approved Zone PutRows = 1", deny: "Embargoed / >500 (-32002)" },
+    "regulated-claims-copilot": { src: "Regulated Insurance Claim", ctrl: "S3 Vectors + SMT + Cedar + Durable", svc: "DSQL Ledger + S3 Tables Audit", allow: "DSQL Settled + PutRows Audit", deny: "SMT Refute / Cedar Pause" }
   };
 
   function renderArchSvg(slug) {
@@ -709,10 +756,17 @@
       };
 
       document.getElementById("btn-live-invoke").onclick = async () => {
+        let payloadObj = { mode: "offline" };
+        try {
+          payloadObj = JSON.parse(document.getElementById("studio-payload").value || "{}");
+        } catch (err) {
+          studioOut.textContent = JSON.stringify({ error: `Invalid JSON payload: ${err}` }, null, 2);
+          return;
+        }
         const res = await callStudio(`/api/lab/${current.slug}/invoke`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "offline" })
+          body: JSON.stringify(payloadObj)
         });
         studioOut.textContent = JSON.stringify(res.data, null, 2);
       };
@@ -733,6 +787,51 @@
       // Remain cleanly in static offline simulator mode
     }
   }
+
+  // Scale & Architecture TCO Tradeoff Calculator (live POST /api/tco with local fallback)
+  async function runTcoComparison() {
+    const pattern = document.getElementById("tco-pattern").value;
+    const reqs = Number(document.getElementById("tco-reqs").value || 100000);
+    const gb = Number(document.getElementById("tco-gb").value || 10);
+    const out = document.getElementById("tco-output");
+    if (window.location.protocol !== "file:") {
+      try {
+        const resp = await fetch("/api/tco", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pattern, monthly_requests: reqs, corpus_gb: gb, avg_tokens_per_req: 800 })
+        });
+        if (resp.ok) {
+          out.textContent = JSON.stringify(await resp.json(), null, 2);
+          return;
+        }
+      } catch (_err) {
+        // Fallback to local calculation below
+      }
+    }
+    const localModels = {
+      vector_rag: { frugal: gb * 0.06 + (reqs / 1e6) * 0.004, comp: 350.4 + gb * 0.024, fName: "Amazon S3 Vectors", cName: "OpenSearch Serverless (2 OCU)" },
+      serverless_sql: { frugal: ((reqs * 5) / 1e6) * 8.0 + gb * 0.33, comp: 189.8 + gb * 0.1, fName: "Amazon Aurora DSQL", cName: "Aurora Provisioned (r6g.large)" },
+      prompt_routing: { frugal: (reqs * 800 / 1e6) * (0.75 * 0.114 + 0.25 * 1.52), comp: (reqs * 800 / 1e6) * 1.52, fName: "Intelligent Prompt Router (75/25)", cName: "100% Nova Pro" },
+      iceberg_lakehouse: { frugal: gb * 0.0265 + Math.max(10, reqs * 0.01) * (14 / 1048576) * 5.0, comp: 240.0 + gb * 0.023, fName: "S3 Tables + Athena Cutoff", cName: "24x7 Warehouse Node" }
+    };
+    const m = localModels[pattern] || localModels.vector_rag;
+    const sav = Math.max(0, m.comp - m.frugal);
+    out.textContent = JSON.stringify({
+      pattern,
+      mode: "static_local_fallback",
+      monthly_requests: reqs,
+      corpus_gb: gb,
+      frugal_service: m.fName,
+      frugal_monthly_usd: +m.frugal.toFixed(4),
+      comparator_service: m.cName,
+      comparator_monthly_usd: +m.comp.toFixed(4),
+      estimated_monthly_savings_usd: +sav.toFixed(4),
+      estimated_savings_pct: m.comp > 0 ? +((sav / m.comp) * 100).toFixed(1) : 0
+    }, null, 2);
+  }
+  document.getElementById("btn-run-tco").onclick = runTcoComparison;
+  runTcoComparison();
 
   initLiveStudio();
 })();

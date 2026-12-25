@@ -85,13 +85,13 @@
 </head>
 <body>
   <main>
-    <div class="banner">Simulated offline catalog · 14 AWS Data &amp; AI labs · $0.00 AWS spend · run make serve-catalog for Live Local Python Studio</div>
+    <div class="banner">Simulated offline catalog · 15 AWS Data &amp; AI labs · $0.00 AWS spend · run make serve-catalog for Live Local Python Studio &amp; TCO Calculator</div>
     <h1>AWS Labs: Latest Data &amp; AI IaC Library</h1>
-    <p>Frugal, schema-verified CloudFormation prototypes across realistic fictional industries. Every lab supports local offline validation, 12-rule Policy-as-Code &amp; cost-model coverage gates, dated list-price estimation, explicit sandbox approval guards, and verified teardown.</p>
+    <p>Frugal, schema-verified CloudFormation prototypes and composed pilot blueprints across realistic fictional industries. Every lab supports local offline validation, 14-rule WAF Policy-as-Code + SARIF 2.1.0 &amp; cost-model coverage gates, dated list-price estimation, explicit sandbox approval guards, and verified teardown.</p>
 
     <div class="filters" role="group" aria-label="Filter labs by category">
-      <button type="button" class="active" data-cat="all">All (14)</button>
-      <button type="button" data-cat="agentic">Agentic AI (5)</button>
+      <button type="button" class="active" data-cat="all">All (15)</button>
+      <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (6)</button>
       <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (4)</button>
       <button type="button" data-cat="data">AI-Native Storage &amp; Data (5)</button>
     </div>
@@ -242,8 +242,18 @@
           tier: "Offline validated (2026-12-24)",
           industry: "Enterprise Supply Chain & Manufacturing",
           services: "AgentCore Runtime (Python 3.13), Gateway Cedar ENFORCE, S3 Tables PutRows",
-          cost: "~$0.0145/run · $0.00/day idle",
+          cost: "~$0.015/run · $0.00/day idle",
           readme: "../labs/strands-agentcore-lakehouse/README.md"
+        },
+        {
+          slug: "regulated-claims-copilot",
+          title: "Composed 5-Plane Pilot: Regulated Claims Adjudication Copilot",
+          cat: "agentic",
+          tier: "Offline validated (5-plane pilot blueprint)",
+          industry: "Regulated Insurance & Healthcare Adjudication",
+          services: "S3 Vectors, Automated Reasoning Guardrail, AgentCore Runtime/Cedar, Aurora DSQL, Lambda Durable, S3 Tables PutRows",
+          cost: "~$0.0385/run · $0.00/day idle",
+          readme: "../labs/regulated-claims-copilot/README.md"
         }
       ];
 

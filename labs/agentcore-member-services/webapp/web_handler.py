@@ -36,12 +36,20 @@ _ALLOWED_TOOLS = (
 )
 
 
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+
 def _json_resp(status: int, payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "statusCode": status,
         "headers": {
             "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "no-store",
+            **SECURITY_HEADERS,
         },
         "body": json.dumps(payload),
     }
@@ -52,7 +60,8 @@ def _html_resp(html_text: str) -> dict[str, Any]:
         "statusCode": 200,
         "headers": {
             "Content-Type": "text/html; charset=utf-8",
-            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+            **SECURITY_HEADERS,
         },
         "body": html_text,
     }

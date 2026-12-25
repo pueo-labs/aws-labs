@@ -45,6 +45,8 @@ Resources:
   GridTelemetryLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/bflow-grid-${RunId}"
       RetentionInDays: 1
@@ -60,6 +62,10 @@ Resources:
       Role: !GetAtt GridTelemetryRole.Arn
       Timeout: 10
       MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Code:
         ZipFile: |
           def lambda_handler(event, context):

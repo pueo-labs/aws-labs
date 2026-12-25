@@ -127,6 +127,8 @@ Resources:
   VerifierLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/ar-verifier-${RunId}"
       RetentionInDays: 1
@@ -142,6 +144,10 @@ Resources:
       Role: !GetAtt VerifierRole.Arn
       Timeout: 15
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
           GUARDRAIL_ID: !GetAtt UnderwritingGuardrail.GuardrailId

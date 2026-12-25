@@ -11,6 +11,8 @@ from typing import Any
 import cedarpy
 
 FIXTURE_PATH = Path(__file__).resolve().parent.parent / "fixtures" / "equipment.json"
+if not FIXTURE_PATH.exists():
+    FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "equipment.json"
 GATEWAY_ARN = "arn:aws:bedrock-agentcore:us-west-2:123456789012:gateway/eqdesk-gw-Sim01"
 
 CEDAR_POLICIES = f"""
@@ -119,3 +121,21 @@ def run_live_validation(
         {"id": "live_harness_standard_checkout_allowed", "pass": "RES-" in allow_text or "REC-204" in allow_text, "detail": {"text": allow_text}},
         {"id": "live_harness_restricted_checkout_denied", "pass": any(tok in deny_text.lower() for tok in ("denied", "forbid", "-32002", "blocked")), "detail": {"text": deny_text}},
     ]
+
+
+def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    """AWS Lambda tool target handler (matches Handler: desk_engine.lambda_handler)."""
+    tool = ""
+    if getattr(context, "client_context", None) and getattr(context.client_context, "custom", None):
+        tool = str(context.client_context.custom.get("bedrockAgentCoreToolName", "")).split("___")[-1]
+    tool = tool or str(event.get("tool") or "lookup_equipment_inventory")
+    item_id = str(event.get("item_id") or "REC-204")
+    desk = DeskEngine.from_fixtures()
+    item = desk.inventory.get(item_id)
+    if not item:
+        return {"found": False, "item_id": item_id}
+    if tool == "reserve_equipment":
+        gear_tier = str(event.get("gear_tier") or item["tier"])
+        crew_id = str(event.get("crew_id") or "CREW-401")
+        return desk.call_via_gateway(tool, {"item_id": item_id, "gear_tier": gear_tier, "crew_id": crew_id})
+    return {"found": True, "item_id": item_id, **item}

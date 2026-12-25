@@ -332,7 +332,23 @@ def cmd_pricing_audit(args: argparse.Namespace) -> int:
         blob = json.dumps(pc)
         if FREE_TIER_CLAIM_RE.search(blob):
             issues.append(f"{d.name}: price_card assumes free tier")
-        single_total = (pc.get("single_run") or {}).get("total_estimate_usd")
+        single_map = pc.get("single_run") or {}
+        single_total = single_map.get("total_estimate_usd")
+        line_items_sum = round(
+            sum(
+                float(v["estimate_usd"])
+                for k, v in single_map.items()
+                if k != "total_estimate_usd" and isinstance(v, dict) and "estimate_usd" in v
+            ),
+            6,
+        )
+        if single_total is not None and abs(line_items_sum - float(single_total)) > 1e-5:
+            issues.append(
+                f"{d.name}: single_run line items sum ({line_items_sum}) != total_estimate_usd ({single_total})"
+            )
+        target_under = pc.get("target_under")
+        if single_total is not None and target_under is not None and float(single_total) > float(target_under):
+            issues.append(f"{d.name}: single_run ({single_total}) exceeds target_under ({target_under})")
         idle = (pc.get("idle_day") or {}).get("estimate_usd")
         cards.append(
             {
@@ -340,8 +356,9 @@ def cmd_pricing_audit(args: argparse.Namespace) -> int:
                 "price_date": pc.get("date"),
                 "measured": pc.get("measured"),
                 "single_run_estimate_usd": single_total,
+                "line_items_sum_usd": line_items_sum,
                 "idle_day_estimate_usd": idle,
-                "target_under_usd": pc.get("target_under"),
+                "target_under_usd": target_under,
             }
         )
         if idle is not None and float(idle) > 0.05:
@@ -552,15 +569,15 @@ Outputs:
     (target_dir / "scripts" / "plan.py").write_text(
         "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
         "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
-        f'REPO_ROOT = Path("{REPO_ROOT}")\n'
-        "sys.path.insert(0, str(REPO_ROOT))\n"
+        "for _p in (LAB_ROOT.parent.parent, Path.cwd()):\n"
+        "    if (_p / 'shared').is_dir() and str(_p) not in sys.path: sys.path.insert(0, str(_p))\n"
         "from shared.aws_labs_core.lab_cli import run_plan_cli\n"
         'if __name__ == "__main__":\n'
         f'    raise SystemExit(run_plan_cli(LAB_ROOT, stack_prefix="{prefix}", '
         f'price_card={{"label": "estimate_unmeasured", "date": "{today}", "currency": "USD", "target_under": 0.05, "measured": False, '
         '"single_run": {"lambda_and_logs": {"estimate_usd": 0.002}, "total_estimate_usd": 0.002}, '
         '"idle_day": {"estimate_usd": 0.0}, "persistent_charges_if_not_destroyed": {"estimate_usd_per_day": 0.0}}, '
-        'permissions_summary=["LabRole: AWSLambdaBasicExecutionRole"], '
+        'permissions_summary=["LabRole: scoped CloudWatch Logs"], '
         'short_lived_resources=["AWS::Lambda::Function", "AWS::Logs::LogGroup", "AWS::IAM::Role"], '
         'could_incur_charges=["Lambda & CloudWatch Logs"]))\n',
         encoding="utf-8",
@@ -568,7 +585,8 @@ Outputs:
     (target_dir / "scripts" / "deploy.py").write_text(
         "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
         "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
-        f'sys.path.insert(0, "{REPO_ROOT}")\n'
+        "for _p in (LAB_ROOT.parent.parent, Path.cwd()):\n"
+        "    if (_p / 'shared').is_dir() and str(_p) not in sys.path: sys.path.insert(0, str(_p))\n"
         "from shared.aws_labs_core.lab_cli import run_deploy_cli\n"
         'if __name__ == "__main__":\n'
         f'    raise SystemExit(run_deploy_cli(LAB_ROOT, stack_prefix="{prefix}", lambda_output_keys=("LabFunctionName",)))\n',
@@ -577,7 +595,9 @@ Outputs:
     (target_dir / "scripts" / "validate.py").write_text(
         "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
         "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
-        f'for p in (str(LAB_ROOT), "{REPO_ROOT}"): sys.path.insert(0, p)\n'
+        "sys.path.insert(0, str(LAB_ROOT))\n"
+        "for _p in (LAB_ROOT.parent.parent, Path.cwd()):\n"
+        "    if (_p / 'shared').is_dir() and str(_p) not in sys.path: sys.path.insert(0, str(_p))\n"
         "from shared.aws_labs_core.lab_cli import run_validate_cli\n"
         "from src.handler import evaluate_case\n"
         'if __name__ == "__main__":\n'
@@ -590,15 +610,134 @@ Outputs:
     (target_dir / "scripts" / "destroy.py").write_text(
         "#!/usr/bin/env python3\nfrom __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
         "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
-        f'sys.path.insert(0, "{REPO_ROOT}")\n'
+        "for _p in (LAB_ROOT.parent.parent, Path.cwd()):\n"
+        "    if (_p / 'shared').is_dir() and str(_p) not in sys.path: sys.path.insert(0, str(_p))\n"
         "from shared.aws_labs_core.lab_cli import run_destroy_cli\n"
         'if __name__ == "__main__":\n'
         f'    raise SystemExit(run_destroy_cli(LAB_ROOT, stack_prefix="{prefix}"))\n',
         encoding="utf-8",
     )
+    (target_dir / "tests" / "test_lab.py").write_text(
+        "from __future__ import annotations\nimport sys\nfrom pathlib import Path\n"
+        "LAB_ROOT = Path(__file__).resolve().parent.parent\n"
+        "sys.path.insert(0, str(LAB_ROOT))\n"
+        "from src.handler import evaluate_case\n\n"
+        "def test_positive_and_negative_controls() -> None:\n"
+        '    assert evaluate_case({"valid": True})["allowed"] is True\n'
+        '    assert evaluate_case({"valid": False})["allowed"] is False\n',
+        encoding="utf-8",
+    )
 
     print(json.dumps({"scaffolded": str(target_dir), "slug": slug, "services": services}, indent=2))
     return 0
+
+
+def cmd_radar_diff(args: argparse.Namespace) -> int:
+    """Compare cfn-lint Data & AI resource schemas against existing labs to find net-new lab candidates."""
+    from cfnlint.schema import PROVIDER_SCHEMA_MANAGER
+
+    labs_root = Path(args.labs_dir)
+    covered_types: set[str] = set()
+    for tpl in sorted(labs_root.glob("*/infra/template.yaml")):
+        raw = tpl.read_text(encoding="utf-8")
+        for match in re.findall(r"^\s+Type:\s*(AWS::[A-Za-z0-9]+::[A-Za-z0-9]+)", raw, flags=re.MULTILINE):
+            covered_types.add(match)
+
+    focus_prefixes = (
+        "AWS::Bedrock::",
+        "AWS::BedrockAgentCore::",
+        "AWS::S3Tables::",
+        "AWS::S3Vectors::",
+        "AWS::DSQL::",
+        "AWS::CleanRooms::",
+    )
+    all_cfn = sorted(PROVIDER_SCHEMA_MANAGER.get_resource_types(args.region))
+    focus_cfn = [t for t in all_cfn if t.startswith(focus_prefixes)]
+    uncovered = [t for t in focus_cfn if t not in covered_types]
+    covered_focus = [t for t in focus_cfn if t in covered_types]
+
+    payload = {
+        "region": args.region,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "focus_prefixes": list(focus_prefixes),
+        "focus_cfn_total": len(focus_cfn),
+        "covered_count": len(covered_focus),
+        "uncovered_count": len(uncovered),
+        "coverage_pct": round((len(covered_focus) / max(len(focus_cfn), 1)) * 100.0, 1),
+        "covered_types": covered_focus,
+        "uncovered_candidates": uncovered,
+    }
+    if args.markdown_out:
+        md_lines = [
+            f"# AWS Data & AI CloudFormation Coverage Radar ({payload['generated_at'][:10]})",
+            "",
+            f"- **Covered flagship Data & AI CFN types:** {payload['covered_count']} / {payload['focus_cfn_total']} ({payload['coverage_pct']}%)",
+            f"- **Net-new uncovered candidate types:** {payload['uncovered_count']}",
+            "",
+            "## Net-New Candidate Resource Types (Not Yet Prototyped)",
+            "",
+        ]
+        for t in uncovered[:40]:
+            md_lines.append(f"- `{t}`")
+        Path(args.markdown_out).write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+def cmd_price_drift(args: argparse.Namespace) -> int:
+    """Audit pricing/us-west-2.json freshness, catalog alignment, and optional live Bulk Price List reachability."""
+    catalog_path = REPO_ROOT / "pricing" / "us-west-2.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    snap_str = str(catalog.get("snapshot_date", ""))
+    max_age = int(catalog.get("max_age_days", 30))
+    today = datetime.now(timezone.utc).date()
+    issues: list[str] = []
+
+    try:
+        snap_date = datetime.strptime(snap_str, "%Y-%m-%d").date()
+        age_days = (today - snap_date).days
+        if age_days > max_age:
+            issues.append(f"pricing/us-west-2.json snapshot_date ({snap_str}) is {age_days} days old (max {max_age})")
+    except ValueError:
+        age_days = -1
+        issues.append(f"Invalid snapshot_date in pricing/us-west-2.json: {snap_str!r}")
+
+    labs_root = Path(args.labs_dir)
+    lab_dates: dict[str, str] = {}
+    for d in sorted(p for p in labs_root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        mf = d / "manifest.json"
+        if not mf.exists():
+            continue
+        m = json.loads(mf.read_text(encoding="utf-8"))
+        ldate = str(m.get("price_snapshot_date", ""))
+        lab_dates[d.name] = ldate
+        if ldate != snap_str:
+            issues.append(f"{d.name}: price_snapshot_date ({ldate}) differs from pricing/us-west-2.json ({snap_str})")
+
+    live_check: dict[str, Any] = {"checked": False}
+    if args.live_index:
+        try:
+            with urllib.request.urlopen(BULK_PRICING_INDEX_URL, timeout=15) as resp:
+                idx = json.loads(resp.read().decode("utf-8"))
+            offers = idx.get("offers", {})
+            tracked = ["AmazonBedrock", "AmazonS3", "AmazonDynamoDB", "AWSLambda", "AmazonAthena", "AmazonCognito"]
+            present = {s: (s in offers) for s in tracked}
+            live_check = {"checked": True, "publication_date": idx.get("publicationDate"), "tracked_offers": present}
+        except Exception as exc:  # noqa: BLE001
+            live_check = {"checked": True, "error": str(exc)}
+
+    out = {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "snapshot_date": snap_str,
+        "age_days": age_days,
+        "max_age_days": max_age,
+        "lab_count": len(lab_dates),
+        "live_index_check": live_check,
+        "passed": len(issues) == 0,
+        "issues": issues,
+    }
+    print(json.dumps(out, indent=2))
+    return 0 if not issues else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -647,6 +786,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_sc.add_argument("--out-dir", default=str(LABS_DIR))
     p_sc.add_argument("--force", action="store_true")
     p_sc.set_defaults(func=cmd_scaffold)
+
+    p_rd = sub.add_parser("radar-diff", help="Diff cfn-lint Data & AI schemas against existing labs")
+    p_rd.add_argument("--labs-dir", default=str(LABS_DIR))
+    p_rd.add_argument("--region", default="us-west-2")
+    p_rd.add_argument("--markdown-out", default="", help="Optional markdown report output path")
+    p_rd.set_defaults(func=cmd_radar_diff)
+
+    p_pd = sub.add_parser("price-drift", help="Check pricing/us-west-2.json freshness and optional live Bulk Price List")
+    p_pd.add_argument("--labs-dir", default=str(LABS_DIR))
+    p_pd.add_argument("--live-index", action="store_true", help="Also verify public AWS Bulk Price List index ($0 creds)")
+    p_pd.set_defaults(func=cmd_price_drift)
 
     return parser
 

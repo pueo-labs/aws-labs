@@ -33,9 +33,16 @@ Resources:
   RegulatoryDossierTable:
     Type: AWS::DynamoDB::Table
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       TableName: !Sub "durable-dossier-${RunId}"
       BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
       AttributeDefinitions:
         - AttributeName: case_id
           AttributeType: S
@@ -81,6 +88,8 @@ Resources:
   DurableAgentLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/durable-agent-${RunId}"
       RetentionInDays: 1
@@ -97,6 +106,10 @@ Resources:
       Role: !GetAtt DurableAgentRole.Arn
       Timeout: 30
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       DurableConfig:
         ExecutionTimeout: 3600
         RetentionPeriodInDays: 1

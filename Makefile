@@ -10,8 +10,8 @@ help:
 	@echo "AWS Labs Makefile (Zero AWS Spend Offline Defaults)"
 	@echo "  make setup          - Create .venv and install offline dev/moto/cfn-lint tools"
 	@echo "  make test           - Run full pytest suite (unit, Cedar, Stubber, moto CFN, MCP, policy gate, Studio API)"
-	@echo "  make audit          - Run 12-rule policy_gate, strict lab-audit, pricing-audit, Cedar proof, and ruff"
-	@echo "  make validate-all   - Run --offline validation across all 14 labs"
+	@echo "  make audit          - Run 14-rule WAF policy_gate (+SARIF), lab-audit, pricing-audit, price-drift, Cedar proof, ruff"
+	@echo "  make validate-all   - Run --offline validation across all 15 labs"
 	@echo "  make matrix         - Regenerate docs/LAB_MATRIX.md from manifests and template digests"
 	@echo "  make radar          - Pull live public AWS What's New Data & AI RSS feed (no AWS creds)"
 	@echo "  make serve-catalog  - Serve Live Local Python Architecture Studio at http://127.0.0.1:8787"
@@ -32,6 +32,7 @@ audit:
 	$(PYTHON) tools/policy_gate.py --strict
 	$(PYTHON) tools/aws_research.py lab-audit --strict
 	$(PYTHON) tools/aws_research.py pricing-audit
+	$(PYTHON) tools/aws_research.py price-drift
 	$(RUFF) check shared tools tests labs/*/src labs/*/scripts labs/*/tests
 
 validate-all:

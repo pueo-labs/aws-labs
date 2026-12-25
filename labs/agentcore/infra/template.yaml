@@ -164,6 +164,8 @@ Resources:
   DeskLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/eqdesk-tools-${RunId}"
       RetentionInDays: 1
@@ -175,10 +177,14 @@ Resources:
     Properties:
       FunctionName: !Sub "eqdesk-tools-${RunId}"
       Runtime: python3.12
-      Handler: index.lambda_handler
+      Handler: desk_engine.lambda_handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 10
       MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Code:
         ZipFile: |
           import json

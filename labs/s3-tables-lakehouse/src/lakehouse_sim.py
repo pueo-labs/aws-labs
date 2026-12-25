@@ -17,15 +17,23 @@ def execute_athena_query_live(
     workgroup: str,
     database: str,
     athena_client: Any,
+    catalog: str | None = None,
+    client_request_token: str | None = None,
     poll_interval_sec: float = 0.0,
     max_polls: int = 30,
 ) -> dict[str, Any]:
     """Run an Athena query under WorkGroup cutoff and return terminal state + bytes scanned."""
-    start = athena_client.start_query_execution(
-        QueryString=sql,
-        WorkGroup=workgroup,
-        QueryExecutionContext={"Database": database},
-    )
+    ctx: dict[str, str] = {"Database": database}
+    if catalog:
+        ctx["Catalog"] = catalog
+    kwargs: dict[str, Any] = {
+        "QueryString": sql,
+        "WorkGroup": workgroup,
+        "QueryExecutionContext": ctx,
+    }
+    if client_request_token:
+        kwargs["ClientRequestToken"] = client_request_token
+    start = athena_client.start_query_execution(**kwargs)
     qid = start["QueryExecutionId"]
 
     for _ in range(max_polls):

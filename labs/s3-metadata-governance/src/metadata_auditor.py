@@ -19,9 +19,13 @@ DEFAULT_BYTES_CUTOFF = 104_857_600  # 100 MB
 
 
 def load_fixture_records() -> list[dict[str, Any]]:
-    fixture = Path(__file__).resolve().parent.parent / "fixtures" / "journal_events.json"
-    if fixture.exists():
-        return json.loads(fixture.read_text(encoding="utf-8"))
+    candidates = [
+        Path(__file__).resolve().parent.parent / "fixtures" / "journal_events.json",
+        Path(__file__).resolve().parent / "fixtures" / "journal_events.json",
+    ]
+    for fixture in candidates:
+        if fixture.exists():
+            return json.loads(fixture.read_text(encoding="utf-8"))
     return []
 
 
@@ -86,23 +90,29 @@ def run_aws_metadata_audit(
     workgroup: str,
     query_string: str,
     region: str = "us-west-2",
+    client_request_token: str | None = None,
     s3_client: Any = None,
     athena_client: Any = None,
 ) -> dict[str, Any]:
     """Real boto3 wire calls for S3 Metadata V2 inspection and Athena query execution."""
     import boto3
+    from botocore.config import Config
 
-    s3 = s3_client or boto3.client("s3", region_name=region)
-    athena = athena_client or boto3.client("athena", region_name=region)
+    cfg = Config(connect_timeout=5, read_timeout=15, retries={"mode": "standard", "max_attempts": 3})
+    s3 = s3_client or boto3.client("s3", region_name=region, config=cfg)
+    athena = athena_client or boto3.client("athena", region_name=region, config=cfg)
 
     meta_resp = s3.get_bucket_metadata_configuration(Bucket=bucket_name)
     meta_cfg = meta_resp.get("GetBucketMetadataConfigurationResult", {}).get("MetadataConfigurationResult", {})
 
-    q_resp = athena.start_query_execution(
-        QueryString=query_string,
-        WorkGroup=workgroup,
-        QueryExecutionContext={"Database": "default"},
-    )
+    q_kwargs: dict[str, Any] = {
+        "QueryString": query_string,
+        "WorkGroup": workgroup,
+        "QueryExecutionContext": {"Database": "default"},
+    }
+    if client_request_token:
+        q_kwargs["ClientRequestToken"] = client_request_token
+    q_resp = athena.start_query_execution(**q_kwargs)
     return {
         "mode": "aws",
         "bucket": bucket_name,
@@ -113,7 +123,8 @@ def run_aws_metadata_audit(
 
 
 def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
-    mode = str(event.get("mode") or os.environ.get("EXECUTION_MODE", "offline"))
+    force_offline = bool(event.get("force_offline"))
+    mode = "offline" if force_offline else str(event.get("mode") or os.environ.get("EXECUTION_MODE", "offline"))
     if mode == "aws":
         return run_aws_metadata_audit(
             bucket_name=str(event.get("bucket") or os.environ["VAULT_BUCKET"]),
@@ -123,6 +134,7 @@ def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
                 or "SELECT key, encryption_status FROM aws_s3_metadata.journal LIMIT 10"
             ),
             region=str(event.get("region") or os.environ.get("AWS_REGION", "us-west-2")),
+            client_request_token=event.get("client_request_token"),
         )
 
     records = event.get("records") if isinstance(event.get("records"), list) else load_fixture_records()

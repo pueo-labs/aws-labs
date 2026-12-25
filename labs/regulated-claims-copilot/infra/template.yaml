@@ -1,0 +1,533 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Vanguard Synthetic Mutual - Composed 5-service regulated AI pilot blueprint:
+  S3 Vectors + Bedrock Automated Reasoning Guardrail + AgentCore Runtime/Gateway/Cedar
+  + Aurora DSQL + Lambda Durable Functions + S3 Tables Iceberg PutRows audit lakehouse.
+  Zero NAT, zero OpenSearch, zero idle compute, 14/14 WAF policy rules clean.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,20}$"
+  BucketSuffix:
+    Type: String
+    Default: "pilot01"
+    AllowedPattern: "^[a-z0-9]{3,20}$"
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+  RegionPin:
+    Type: String
+    Default: us-west-2
+    AllowedValues: [us-west-2, us-east-1]
+  LogRetentionDays:
+    Type: Number
+    Default: 7
+    AllowedValues: [1, 3, 5, 7]
+
+Conditions:
+  IsSandboxConfirmed: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+
+Resources:
+  # Plane 1: Isolated Policy Knowledge (Amazon S3 Vectors)
+  PolicyVectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      VectorBucketName: !Sub "vanguard-polvec-${AWS::AccountId}-${BucketSuffix}"
+      EncryptionConfiguration:
+        SseType: AES256
+
+  PolicyVectorIndex:
+    Type: AWS::S3Vectors::Index
+    Condition: IsSandboxConfirmed
+    Properties:
+      VectorBucketArn: !GetAtt PolicyVectorBucket.VectorBucketArn
+      IndexName: !Sub "policy-clauses-${BucketSuffix}"
+      DataType: float32
+      Dimension: 1024
+      DistanceMetric: cosine
+      MetadataConfiguration:
+        NonFilterableMetadataKeys:
+          - clause_text
+
+  PolicyVectorBucketPolicy:
+    Type: AWS::S3Vectors::VectorBucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      VectorBucketArn: !GetAtt PolicyVectorBucket.VectorBucketArn
+      Policy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3vectors:*"
+            Resource:
+              - !GetAtt PolicyVectorBucket.VectorBucketArn
+              - !Sub "${PolicyVectorBucket.VectorBucketArn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  # Plane 2: Formal Verification (Bedrock Automated Reasoning + Guardrail)
+  ClaimsReasoningPolicy:
+    Type: AWS::Bedrock::AutomatedReasoningPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "VanguardClaimsAr${RunId}"
+      Description: Formal SMT rules blocking unendorsed flood payouts and verifying deductibles.
+      PolicyDefinition:
+        Version: "1.0"
+        Variables:
+          - Name: hasFloodEndorsement
+            Type: bool
+            Description: Whether policy carries active flood endorsement rider.
+          - Name: claimsFloodCovered
+            Type: bool
+            Description: Whether candidate answer asserts flood damage is covered.
+        Rules:
+          - Id: R1FLOOD00001
+            Expression: "(=> (not hasFloodEndorsement) (not claimsFloodCovered))"
+            AlternateExpression: "Flood damage is excluded unless hasFloodEndorsement is true."
+
+  ClaimsReasoningPolicyVersion:
+    Type: AWS::Bedrock::AutomatedReasoningPolicyVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      PolicyArn: !GetAtt ClaimsReasoningPolicy.PolicyArn
+      Description: !Sub "Pilot reasoning policy version ${RunId}"
+
+  ClaimsGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "vanguard-claims-gr-${RunId}"
+      Description: Automated Reasoning Guardrail gating claim coverage explanations.
+      BlockedInputMessaging: Input blocked by Vanguard synthetic compliance guardrail.
+      BlockedOutputsMessaging: Output blocked because formal policy rules refuted the coverage claim.
+      AutomatedReasoningPolicyConfig:
+        ConfidenceThreshold: 0.7
+        Policies:
+          - !Sub "${ClaimsReasoningPolicy.PolicyArn}:${ClaimsReasoningPolicyVersion.Version}"
+
+  ClaimsGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Condition: IsSandboxConfirmed
+    Properties:
+      GuardrailIdentifier: !GetAtt ClaimsGuardrail.GuardrailId
+
+  # Plane 4 (Ledger) & Plane 5 (Audit Lakehouse): Aurora DSQL + S3 Tables Iceberg
+  SettlementDsqlCluster:
+    Type: AWS::DSQL::Cluster
+    Condition: IsSandboxConfirmed
+    Properties:
+      DeletionProtectionEnabled: false
+
+  AuditTableBucket:
+    Type: AWS::S3Tables::TableBucket
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableBucketName: !Sub "vanguard-audit-${AWS::AccountId}-${BucketSuffix}"
+      EncryptionConfiguration:
+        SSEAlgorithm: AES256
+      UnreferencedFileRemoval:
+        Status: Enabled
+        UnreferencedDays: 1
+        NoncurrentDays: 1
+
+  AuditNamespace:
+    Type: AWS::S3Tables::Namespace
+    Condition: IsSandboxConfirmed
+    Properties:
+      TableBucketARN: !GetAtt AuditTableBucket.TableBucketARN
+      Namespace: claims_audit
+
+  AdjudicationAuditTable:
+    Type: AWS::S3Tables::Table
+    Condition: IsSandboxConfirmed
+    DependsOn: AuditNamespace
+    Properties:
+      TableBucketARN: !GetAtt AuditTableBucket.TableBucketARN
+      Namespace: claims_audit
+      TableName: adjudication_events
+      OpenTableFormat: ICEBERG
+      Compaction:
+        Status: enabled
+        TargetFileSizeMB: 64
+      SnapshotManagement:
+        Status: enabled
+        MaxSnapshotAgeHours: 24
+        MinSnapshotsToKeep: 1
+      IcebergMetadata:
+        IcebergSchema:
+          SchemaFieldList:
+            - Name: claim_id
+              Type: string
+              Required: true
+            - Name: outcome
+              Type: string
+              Required: true
+            - Name: payout_usd
+              Type: int
+              Required: true
+            - Name: reasoning_finding
+              Type: string
+              Required: true
+
+  # Runtime Code Bucket (Encrypted, TLS-only, 1-day expiry)
+  RuntimeCodeBucket:
+    Type: AWS::S3::Bucket
+    Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireCodeAfter1Day
+            Status: Enabled
+            ExpirationInDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  RuntimeCodeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Bucket: !Ref RuntimeCodeBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt RuntimeCodeBucket.Arn
+              - !Sub "${RuntimeCodeBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  # Durable Settlement & Audit Lambda
+  CopilotLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/vanguard-claims-pilot-${RunId}"
+      RetentionInDays: !Ref LogRetentionDays
+
+  CopilotLambdaRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "vanguard-claims-fn-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: VanguardPilotLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt CopilotLogGroup.Arn
+              - Effect: Allow
+                Action:
+                  - s3vectors:QueryVectors
+                  - s3vectors:PutVectors
+                Resource:
+                  - !GetAtt PolicyVectorBucket.VectorBucketArn
+                  - !GetAtt PolicyVectorIndex.IndexArn
+              - Effect: Allow
+                Action:
+                  - bedrock:ApplyGuardrail
+                Resource: !GetAtt ClaimsGuardrail.GuardrailArn
+              - Effect: Allow
+                Action:
+                  - dsql:GetCluster
+                  - dsql:DbConnectAdmin
+                Resource: !GetAtt SettlementDsqlCluster.ResourceArn
+              - Effect: Allow
+                Action:
+                  - s3tables:PutRows
+                  - s3tables:GetTable
+                Resource: !GetAtt AdjudicationAuditTable.TableARN
+
+  CopilotSettlementFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsSandboxConfirmed
+    DependsOn: CopilotLogGroup
+    Properties:
+      FunctionName: !Sub "vanguard-claims-pilot-${RunId}"
+      Runtime: python3.12
+      Handler: claims_copilot.lambda_handler
+      Role: !GetAtt CopilotLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      DurableConfig:
+        ExecutionTimeout: 3600
+        RetentionPeriodInDays: 1
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          VECTOR_INDEX_ARN: !GetAtt PolicyVectorIndex.IndexArn
+          GUARDRAIL_ID: !GetAtt ClaimsGuardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt ClaimsGuardrailVersion.Version
+          DSQL_CLUSTER_ID: !GetAtt SettlementDsqlCluster.Identifier
+          AUDIT_TABLE_ARN: !GetAtt AdjudicationAuditTable.TableARN
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "placeholder_replaced_by_deploy_zip"}
+
+  CopilotToolPermission:
+    Type: AWS::Lambda::Permission
+    Condition: IsSandboxConfirmed
+    Properties:
+      FunctionName: !Ref CopilotSettlementFunction
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  # Plane 3: AgentCore Runtime + Gateway + Cedar Policy (ENFORCE)
+  ClaimsPolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "VanguardPolicy${RunId}"
+      Description: Cedar policy engine enforcing payout caps and formal reasoning validity.
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "vanguard-gw-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: VanguardGatewayLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt CopilotSettlementFunction.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt ClaimsPolicyEngine.PolicyEngineArn
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+
+  ClaimsGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Condition: IsSandboxConfirmed
+    Properties:
+      Name: !Sub "vanguard-gw-${RunId}"
+      Description: MCP Gateway enforcing Cedar bounds before Aurora DSQL payout execution.
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+      PolicyEngineConfiguration:
+        Arn: !GetAtt ClaimsPolicyEngine.PolicyEngineArn
+        Mode: ENFORCE
+
+  ClaimsGatewayTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    Condition: IsSandboxConfirmed
+    DependsOn: CopilotToolPermission
+    Properties:
+      GatewayIdentifier: !GetAtt ClaimsGateway.GatewayIdentifier
+      Name: VanguardClaimsTools
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt CopilotSettlementFunction.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: settle_verified_claim
+                  Description: Commit verified payout to Aurora DSQL and stream audit row to S3 Tables.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      claim_id:
+                        Type: string
+                      payout_usd:
+                        Type: integer
+                      jurisdiction:
+                        Type: string
+                      reasoning_finding:
+                        Type: string
+                    Required: [claim_id, payout_usd, jurisdiction, reasoning_finding]
+
+  PermitVerifiedSettlementPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: ClaimsGatewayTarget
+    Properties:
+      Name: !Sub "PermitSettle${RunId}"
+      PolicyEngineId: !GetAtt ClaimsPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action == AgentCore::Action::"VanguardClaimsTools___settle_verified_claim",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.jurisdiction == "approved" &&
+                context.input.reasoning_finding == "VALID" &&
+                context.input.payout_usd >= 1 &&
+                context.input.payout_usd <= 5000
+              };
+            - GatewayArn: !GetAtt ClaimsGateway.GatewayArn
+
+  ForbidUnverifiedOrOverCapPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    Condition: IsSandboxConfirmed
+    DependsOn: ClaimsGatewayTarget
+    Properties:
+      Name: !Sub "ForbidSettle${RunId}"
+      PolicyEngineId: !GetAtt ClaimsPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              forbid(
+                principal,
+                action == AgentCore::Action::"VanguardClaimsTools___settle_verified_claim",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.jurisdiction != "approved" ||
+                context.input.reasoning_finding != "VALID" ||
+                context.input.payout_usd > 5000 ||
+                context.input.payout_usd < 1
+              };
+            - GatewayArn: !GetAtt ClaimsGateway.GatewayArn
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Condition: IsSandboxConfirmed
+    Properties:
+      RoleName: !Sub "vanguard-rt-${RunId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: VanguardRuntimeLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${RuntimeCodeBucket.Arn}/agent/*"
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                  - bedrock-agentcore:GetGateway
+                Resource:
+                  - !GetAtt ClaimsGateway.GatewayArn
+                  - !Sub "${ClaimsGateway.GatewayArn}/*"
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0"
+
+  ClaimsCopilotRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Condition: IsSandboxConfirmed
+    DependsOn:
+      - PermitVerifiedSettlementPolicy
+      - ForbidUnverifiedOrOverCapPolicy
+    Properties:
+      AgentRuntimeName: !Sub "VanguardClaimsPilot${RunId}"
+      Description: Python 3.13 AgentCore Runtime orchestrating 5-plane regulated claims adjudication.
+      RoleArn: !GetAtt RuntimeRole.Arn
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300
+        MaxLifetime: 900
+      EnvironmentVariables:
+        GATEWAY_ARN: !GetAtt ClaimsGateway.GatewayArn
+        AUDIT_TABLE_ARN: !GetAtt AdjudicationAuditTable.TableARN
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Runtime: PYTHON_3_13
+          EntryPoint:
+            - claims_copilot.py
+          Code:
+            S3:
+              Bucket: !Ref RuntimeCodeBucket
+              Prefix: agent/claims_copilot.zip
+
+Outputs:
+  AgentRuntimeArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ClaimsCopilotRuntime.AgentRuntimeArn
+  PolicyVectorIndexArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt PolicyVectorIndex.IndexArn
+  GuardrailId:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt ClaimsGuardrail.GuardrailId
+  DsqlClusterIdentifier:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt SettlementDsqlCluster.Identifier
+  AuditTableArn:
+    Condition: IsSandboxConfirmed
+    Value: !GetAtt AdjudicationAuditTable.TableARN
+  CopilotSettlementFunctionName:
+    Condition: IsSandboxConfirmed
+    Value: !Ref CopilotSettlementFunction

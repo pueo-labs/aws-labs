@@ -78,6 +78,8 @@ Resources:
 
   BffLogGroup:
     Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/${AppPrefix}-bff-${RunId}"
       RetentionInDays: 1
@@ -92,6 +94,10 @@ Resources:
       Role: !GetAtt BffRole.Arn
       Timeout: 29
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
           COGNITO_CLIENT_ID: !Ref UserPoolClient

@@ -30,11 +30,16 @@ Resources:
   ClaimsIntakeBucket:
     Type: AWS::S3::Bucket
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -45,13 +50,41 @@ Resources:
           - Id: ExpireSyntheticClaimsAfterOneDay
             Status: Enabled
             ExpirationInDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  ClaimsIntakeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: IsSandboxConfirmed
+    Properties:
+      Bucket: !Ref ClaimsIntakeBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ClaimsIntakeBucket.Arn
+              - !Sub "${ClaimsIntakeBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
 
   ClaimsReviewTable:
     Type: AWS::DynamoDB::Table
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       TableName: !Sub "bda-claims-${RunId}"
       BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
       AttributeDefinitions:
         - AttributeName: claim_id
           AttributeType: S
@@ -164,10 +197,14 @@ Resources:
                   - bedrock:GetDataAutomationStatus
                 Resource:
                   - !GetAtt ClaimsBdaProject.ProjectArn
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:data-automation-profile/*"
+                  - !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:data-automation-invocation/*"
 
   RouterLogGroup:
     Type: AWS::Logs::LogGroup
     Condition: IsSandboxConfirmed
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       LogGroupName: !Sub "/aws/lambda/bda-router-${RunId}"
       RetentionInDays: 1
@@ -183,6 +220,10 @@ Resources:
       Role: !GetAtt RouterRole.Arn
       Timeout: 15
       MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
       Environment:
         Variables:
           BDA_PROJECT_ARN: !GetAtt ClaimsBdaProject.ProjectArn

@@ -337,12 +337,18 @@ def deploy_cfn_stack(
             f"--allowed-account-id *{expected_account[-4:]}."
         )
 
+    tpl_text = tpl_path.read_text(encoding="utf-8")
+    extra_list = list(extra_params or [])
+    extra_keys = {p.split(",")[0].replace("ParameterKey=", "") for p in extra_list if "ParameterKey=" in p}
     params = [
         f"ParameterKey=RunId,ParameterValue={run_id}",
         "ParameterKey=SandboxConfirm,ParameterValue=yes-sandbox",
-        f"ParameterKey=RegionPin,ParameterValue={region}",
-        *(extra_params or []),
     ]
+    if re.search(r"^\s+RegionPin:\s*$", tpl_text, re.MULTILINE) and "RegionPin" not in extra_keys:
+        params.append(f"ParameterKey=RegionPin,ParameterValue={region}")
+    if re.search(r"^\s+BucketSuffix:\s*$", tpl_text, re.MULTILINE) and "BucketSuffix" not in extra_keys:
+        params.append(f"ParameterKey=BucketSuffix,ParameterValue={run_id.lower()}")
+    params.extend(extra_list)
     common_cfn = [
         "--stack-name",
         sname,
@@ -355,6 +361,8 @@ def deploy_cfn_stack(
         "--capabilities",
         "CAPABILITY_NAMED_IAM",
         "--tags",
+        "Key=Project,Value=aws-labs",
+        "Key=Environment,Value=sandbox",
         f"Key=lab,Value={manifest['slug']}",
         f"Key=run-id,Value={run_id}",
     ]
@@ -368,6 +376,7 @@ def deploy_cfn_stack(
             exists = aws_runner(["cloudformation", "describe-stacks", "--stack-name", sname, "--region", region])
 
     stack_id = ""
+    needs_wait = True
     if exists.returncode == 0:
         upd = aws_runner(["cloudformation", "update-stack", *common_cfn])
         combined = upd.stdout + upd.stderr
@@ -375,6 +384,9 @@ def deploy_cfn_stack(
             raise RuntimeError(f"update-stack failed: {combined}")
         if upd.returncode == 0:
             stack_id = json.loads(upd.stdout).get("StackId", "") if upd.stdout.strip().startswith("{") else ""
+        else:
+            needs_wait = False
+            stack_id = stack_info.get("StackId", "")
     else:
         create = aws_runner(["cloudformation", "create-stack", *common_cfn])
         if create.returncode != 0:
@@ -390,18 +402,19 @@ def deploy_cfn_stack(
         "region": region,
         "account_id_hash_hint": account_id[-4:],
         "template_digest_sha256": template_digest(tpl_path),
-        "status": "CREATING",
+        "status": "CREATING" if needs_wait else "UPDATE_COMPLETE",
         "outputs": {},
         "stack_resources": [],
     }
     inv_path = write_inventory(lab_root, run_id, minimal_inv)
 
-    wait_cmd = "stack-update-complete" if exists.returncode == 0 else "stack-create-complete"
-    wait = aws_runner(["cloudformation", "wait", wait_cmd, "--stack-name", sname, "--region", region])
-    if wait.returncode != 0:
-        minimal_inv["status"] = "DEPLOY_FAILED"
-        write_inventory(lab_root, run_id, minimal_inv)
-        raise RuntimeError(f"{wait_cmd} failed: {wait.stderr or wait.stdout}")
+    if needs_wait:
+        wait_cmd = "stack-update-complete" if exists.returncode == 0 else "stack-create-complete"
+        wait = aws_runner(["cloudformation", "wait", wait_cmd, "--stack-name", sname, "--region", region])
+        if wait.returncode != 0:
+            minimal_inv["status"] = "DEPLOY_FAILED"
+            write_inventory(lab_root, run_id, minimal_inv)
+            raise RuntimeError(f"{wait_cmd} failed: {wait.stderr or wait.stdout}")
 
     desc = aws_runner(
         ["cloudformation", "describe-stacks", "--stack-name", sname, "--region", region, "--output", "json"]
@@ -512,6 +525,15 @@ def destroy_cfn_stack(
             stack_id = stacks[0].get("StackId", stack_id)
             status = stacks[0].get("StackStatus", "")
             if status != "DELETE_COMPLETE":
+                # Empty any S3 buckets belonging to the stack so delete-stack never fails with BucketNotEmpty
+                s3_buckets: set[str] = set()
+                if inv:
+                    for r in inv.get("stack_resources", []):
+                        if r.get("Type") == "AWS::S3::Bucket" and r.get("PhysicalId"):
+                            s3_buckets.add(str(r["PhysicalId"]))
+                for bucket in sorted(s3_buckets):
+                    aws_runner(["s3", "rm", f"s3://{bucket}", "--recursive", "--region", eff_region])
+
                 del_proc = aws_runner(["cloudformation", "delete-stack", "--stack-name", sname, "--region", eff_region])
                 if del_proc.returncode != 0:
                     raise RuntimeError(f"delete-stack failed: {del_proc.stderr or del_proc.stdout}")

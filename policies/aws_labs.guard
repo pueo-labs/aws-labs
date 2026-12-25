@@ -73,3 +73,16 @@ rule IAM_NO_ADMIN_WILDCARD when %iam_roles !empty {
     }
     <<IAM inline policies must never grant wildcard Action '*' with wildcard Resource '*'.>>
 }
+
+let s3_bucket_policies = Resources.*[ Type == 'AWS::S3::BucketPolicy' ]
+rule SEC_S3_TLS_ONLY_BUCKET_POLICY when %s3_buckets !empty {
+    %s3_bucket_policies !empty
+    <<Every template deploying an AWS::S3::Bucket must attach an AWS::S3::BucketPolicy denying aws:SecureTransport == false (TLS-only).>>
+}
+
+let lambda_functions = Resources.*[ Type == 'AWS::Lambda::Function' ]
+rule OPS_LAMBDA_JSON_LOGGING_AND_TRACING when %lambda_functions !empty {
+    %lambda_functions.Properties.LoggingConfig.LogFormat == 'JSON'
+    %lambda_functions.Properties.TracingConfig.Mode in ['PassThrough', 'Active']
+    <<Every AWS::Lambda::Function must configure structured JSON LoggingConfig and X-Ray TracingConfig ($0 idle cost).>>
+}

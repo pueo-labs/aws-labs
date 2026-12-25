@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -160,20 +162,30 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name == "aws_whats_new_data_ai":
         args = ["whats-new", "--topic", "data-ai", "--limit", str(int(arguments.get("limit", 15)))]
         if arguments.get("offline_xml"):
-            args.extend(["--offline-xml", str(arguments["offline_xml"])])
+            xml_path = (REPO_ROOT / str(arguments["offline_xml"])).resolve()
+            if not str(xml_path).startswith(str(REPO_ROOT.resolve()) + "/") or not xml_path.is_file():
+                return {"error": "offline_xml must resolve to an existing file inside the repository"}
+            args.extend(["--offline-xml", str(xml_path)])
         return _run_py("tools/aws_research.py", args)
 
     if name == "aws_policy_and_cost_scan":
         args = ["--json"]
         if arguments.get("lab"):
-            args.extend(["--lab", str(arguments["lab"])])
+            slug = str(arguments["lab"])
+            if not SLUG_RE.match(slug):
+                return {"error": f"Invalid lab slug '{slug}'"}
+            args.extend(["--lab", slug])
         return _run_py("tools/policy_gate.py", args)
 
     if name == "aws_lab_validate_offline":
         slug = str(arguments["lab"])
+        if not SLUG_RE.match(slug):
+            return {"error": f"Invalid lab slug '{slug}'"}
         run_id = str(arguments.get("run_id", "McpVal01"))
-        script = REPO_ROOT / "labs" / slug / "scripts" / "validate.py"
-        if not script.exists():
+        if not re.match(r"^[A-Za-z][A-Za-z0-9]{2,23}$", run_id):
+            return {"error": f"Invalid run_id '{run_id}'"}
+        script = (REPO_ROOT / "labs" / slug / "scripts" / "validate.py").resolve()
+        if script.parent.parent.parent != (REPO_ROOT / "labs").resolve() or not script.exists():
             return {"error": f"Lab '{slug}' not found"}
         return _run_py(f"labs/{slug}/scripts/validate.py", ["--run-id", run_id, "--offline"])
 
