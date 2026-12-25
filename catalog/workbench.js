@@ -623,36 +623,39 @@
   function renderArchSvg(slug) {
     const d = ARCH_DIAGRAMS[slug] || { src: "Input", ctrl: "Policy / Guardrail", svc: "AWS Service", allow: "Positive Control", deny: "Negative Control" };
     return `
-      <svg viewBox="0 0 880 175" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, -apple-system, sans-serif">
+      <svg viewBox="0 0 880 175" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">
         <defs>
           <marker id="arrow-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f6b5c" />
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--ok)" />
+          </marker>
+          <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)" />
           </marker>
           <marker id="arrow-deny" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#b42318" />
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--danger)" />
           </marker>
         </defs>
-        <rect x="10" y="55" width="166" height="64" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
-        <text x="93" y="81" text-anchor="middle" font-size="11" fill="#52606d" font-weight="600">SYNTHETIC INPUT</text>
-        <text x="93" y="100" text-anchor="middle" font-size="11.5" fill="#17212b" font-weight="700">${d.src}</text>
+        <rect x="10" y="55" width="166" height="64" rx="8" fill="var(--svg-node-fill)" stroke="var(--svg-node-stroke)" stroke-width="1.5"/>
+        <text x="93" y="81" text-anchor="middle" font-size="10.5" fill="var(--svg-muted)" font-weight="700">SYNTHETIC INPUT</text>
+        <text x="93" y="100" text-anchor="middle" font-size="11.5" fill="var(--svg-ink)" font-weight="700">${d.src}</text>
 
-        <line x1="176" y1="87" x2="206" y2="87" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
+        <line x1="176" y1="87" x2="206" y2="87" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow-ctrl)"/>
 
-        <rect x="210" y="45" width="248" height="84" rx="8" fill="#e6f2ef" stroke="#0f6b5c" stroke-width="2"/>
-        <text x="334" y="71" text-anchor="middle" font-size="10.5" fill="#0f6b5c" font-weight="700">ENFORCEMENT BOUNDARY</text>
-        <text x="334" y="92" text-anchor="middle" font-size="11.5" fill="#17212b" font-weight="700">${d.ctrl}</text>
-        <text x="334" y="112" text-anchor="middle" font-size="10.5" fill="#334e68">${d.svc}</text>
+        <rect x="210" y="45" width="248" height="84" rx="8" fill="var(--svg-ctrl-fill)" stroke="var(--svg-ctrl-stroke)" stroke-width="2"/>
+        <text x="334" y="71" text-anchor="middle" font-size="10.5" fill="var(--accent)" font-weight="700">ENFORCEMENT BOUNDARY</text>
+        <text x="334" y="92" text-anchor="middle" font-size="11.5" fill="var(--svg-ink)" font-weight="700">${d.ctrl}</text>
+        <text x="334" y="112" text-anchor="middle" font-size="10.5" fill="var(--svg-muted)">${d.svc}</text>
 
-        <path d="M 458 72 C 484 72, 484 42, 514 42" fill="none" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
-        <path d="M 458 102 C 484 102, 484 132, 514 132" fill="none" stroke="#b42318" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-deny)"/>
+        <path d="M 458 72 C 484 72, 484 42, 514 42" fill="none" stroke="var(--ok)" stroke-width="2" marker-end="url(#arrow-ok)"/>
+        <path d="M 458 102 C 484 102, 484 132, 514 132" fill="none" stroke="var(--danger)" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-deny)"/>
 
-        <rect x="518" y="14" width="346" height="56" rx="8" fill="#ecfdf3" stroke="#0f6b5c" stroke-width="1.5"/>
-        <text x="534" y="36" font-size="10.5" fill="#0f6b5c" font-weight="700">POSITIVE CONTROL (ALLOWED)</text>
-        <text x="534" y="55" font-size="12.5" fill="#17212b" font-weight="700">${d.allow}</text>
+        <rect x="518" y="14" width="346" height="56" rx="8" fill="var(--svg-ok-fill)" stroke="var(--svg-ok-stroke)" stroke-width="1.5"/>
+        <text x="534" y="36" font-size="10.5" fill="var(--ok)" font-weight="700">POSITIVE CONTROL (ALLOWED)</text>
+        <text x="534" y="55" font-size="12.5" fill="var(--svg-ink)" font-weight="700">${d.allow}</text>
 
-        <rect x="518" y="104" width="346" height="56" rx="8" fill="#fef3f2" stroke="#b42318" stroke-width="1.5"/>
-        <text x="534" y="126" font-size="10.5" fill="#b42318" font-weight="700">NEGATIVE CONTROL (BLOCKED / ISOLATED)</text>
-        <text x="534" y="145" font-size="12.5" fill="#17212b" font-weight="700">${d.deny}</text>
+        <rect x="518" y="104" width="346" height="56" rx="8" fill="var(--svg-deny-fill)" stroke="var(--svg-deny-stroke)" stroke-width="1.5"/>
+        <text x="534" y="126" font-size="10.5" fill="var(--danger)" font-weight="700">NEGATIVE CONTROL (BLOCKED / ISOLATED)</text>
+        <text x="534" y="145" font-size="12.5" fill="var(--svg-ink)" font-weight="700">${d.deny}</text>
       </svg>
     `;
   }
@@ -689,13 +692,52 @@
     renderPrice();
   }
 
-  navEl.innerHTML = LABS.map((l) => `<button type="button" data-slug="${l.slug}">${l.slug}<span class="nav-sub">${l.industry}</span></button>`).join("");
-  navEl.querySelectorAll("button").forEach((btn) => {
-    btn.addEventListener("click", () => selectLab(btn.dataset.slug));
-  });
+  const filterInput = document.getElementById("lab-filter");
+  const countEl = document.getElementById("sidebar-count");
+
+  function renderNav(query) {
+    const q = (query || "").trim().toLowerCase();
+    const visible = LABS.filter((l) => !q || `${l.slug} ${l.title} ${l.industry} ${l.cfnTypes.join(" ")}`.toLowerCase().includes(q));
+    if (countEl) countEl.textContent = `${visible.length} of ${LABS.length} Reference Labs`;
+    navEl.innerHTML = visible.map((l) => `<button type="button" data-slug="${l.slug}" class="${current && l.slug === current.slug ? "active" : ""}">${l.slug}<span class="nav-sub">${l.industry}</span></button>`).join("");
+    navEl.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => selectLab(btn.dataset.slug));
+    });
+  }
+
+  renderNav("");
+  if (filterInput) {
+    filterInput.addEventListener("input", () => renderNav(filterInput.value));
+  }
   runsInput.addEventListener("input", renderPrice);
 
+  // 3-Way System / Light / Dark Theme Engine
+  const THEME_KEY = "aws-labs-theme";
+  const mqDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : { matches: false, addEventListener: () => {} };
+  const themeButtons = Array.from(document.querySelectorAll("[data-theme-choice]"));
+
+  function applyTheme(choice) {
+    const pref = choice === "light" || choice === "dark" || choice === "system" ? choice : "system";
+    try { localStorage.setItem(THEME_KEY, pref); } catch (_e) {}
+    const resolved = pref === "system" ? (mqDark.matches ? "dark" : "light") : pref;
+    document.documentElement.dataset.theme = resolved;
+    themeButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.themeChoice === pref));
+  }
+
   const qs = new URLSearchParams(window.location.search);
+  const urlTheme = qs.get("theme");
+  let savedTheme = "system";
+  try { savedTheme = localStorage.getItem(THEME_KEY) || "system"; } catch (_e) {}
+  applyTheme(urlTheme || savedTheme);
+  themeButtons.forEach((btn) => btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice)));
+  if (mqDark.addEventListener) {
+    mqDark.addEventListener("change", () => {
+      let cur = "system";
+      try { cur = localStorage.getItem(THEME_KEY) || "system"; } catch (_e) {}
+      if (cur === "system") applyTheme("system");
+    });
+  }
+
   selectLab(qs.get("lab") || LABS[0].slug);
 
   // Auto-detect Live Local Python Architecture Studio backend (tools/lab_ctl.py serve-catalog)
@@ -722,11 +764,12 @@
       const health = await resp.json();
       if (health.status !== "ok") return;
 
-      const banner = document.getElementById("studio-banner");
-      banner.classList.add("live");
-      document.getElementById("banner-mode").textContent = "LIVE LOCAL PYTHON ARCHITECTURE STUDIO CONNECTED";
-      document.getElementById("banner-detail").textContent =
-        `${health.lab_count} AWS Data & AI labs · $0.00 AWS spend · real local Python execution, 14-rule WAF Policy-as-Code & CloudFormation inspector`;
+      const pill = document.getElementById("engine-pill");
+      if (pill) pill.classList.add("live");
+      const label = document.getElementById("engine-label");
+      if (label) label.textContent = "Live Local Python Engine · $0.00";
+      const meta = document.getElementById("studio-meta");
+      if (meta) meta.textContent = `${health.lab_count} Labs · 14 WAF Rules · Live Python Connected`;
       studioStatus.textContent =
         "Connected to tools/lab_ctl.py live local Python backend ($0.00 AWS spend). Every button below runs real repo code.";
       studioButtons.forEach((b) => { b.disabled = false; });

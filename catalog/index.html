@@ -1,107 +1,253 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AWS Labs Catalog (Offline Zero-Spend Preview)</title>
+  <title>AWS Labs Catalog - Open-Source Experimental AWS Data &amp; AI Prototypes</title>
+  <link rel="stylesheet" href="./workbench.css" />
   <style>
-    :root {
-      --ink: #17212b;
-      --muted: #52606d;
-      --paper: #f3f6f4;
-      --surface: #ffffff;
-      --accent: #0f6b5c;
-      --line: #c9d4ce;
-      --tag-bg: #e6f2ef;
+    .catalog-main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 1.5rem 1.4rem 3rem;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      color: var(--ink);
-      background:
-        radial-gradient(1200px 600px at 10% -10%, #d7ebe4 0%, transparent 55%),
-        radial-gradient(900px 500px at 100% 0%, #e7eef6 0%, transparent 50%),
-        var(--paper);
-      min-height: 100vh;
-    }
-    main { max-width: 1040px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
-    h1 { font-family: Georgia, serif; font-weight: 600; font-size: clamp(1.8rem, 4vw, 2.5rem); margin: 0 0 0.5rem; }
-    p { color: var(--muted); line-height: 1.55; }
-    .banner {
-      display: inline-block;
-      font-size: 0.76rem;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: #7a4b00;
-      background: #ffe8b8;
-      border: 1px solid #f0c56c;
-      padding: 0.25rem 0.6rem;
-      margin-bottom: 1rem;
-      border-radius: 4px;
-    }
-    .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.25rem 0; }
-    .filters button {
-      font: inherit;
-      font-size: 0.85rem;
-      padding: 0.35rem 0.75rem;
-      border: 1px solid var(--line);
+    .hero {
       background: var(--surface);
-      border-radius: 999px;
-      cursor: pointer;
-    }
-    .filters button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 1.25rem 1.4rem;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
       gap: 1rem;
     }
-    .lab {
+    .hero h1 {
+      margin: 0.35rem 0 0.35rem;
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      max-width: 720px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(92px, 1fr));
+      gap: 0.55rem;
+    }
+    .stat-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0.55rem 0.7rem;
+      text-align: center;
+    }
+    .stat-box strong {
+      display: block;
+      font-size: 1.15rem;
+      color: var(--aws-amber);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .stat-box span {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin: 1.1rem 0 0.95rem;
+    }
+    .filters { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .filters button {
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.38rem 0.78rem;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .filters button:hover { border-color: var(--accent); color: var(--accent); }
+    .filters button.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    .cat-search {
+      width: 260px;
+      max-width: 100%;
+      font: inherit;
+      font-size: 0.8rem;
+      padding: 0.4rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(335px, 1fr));
+      gap: 0.95rem;
+    }
+    .lab-card {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       padding: 1rem 1.1rem;
       border: 1px solid var(--line);
+      border-top: 3px solid var(--line-strong);
       border-radius: 8px;
-      background: rgba(255,255,255,0.88);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
     }
-    .lab h2 { margin: 0 0 0.3rem; font-size: 1.05rem; color: var(--accent); }
-    .meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.45rem; }
-    .badge {
-      display: inline-block;
-      font-size: 0.72rem;
+    .lab-card.featured { border-top-color: var(--aws-amber); }
+    .lab-card.live { border-top-color: var(--ok); }
+    .lab-card h2 {
+      margin: 0.45rem 0 0.25rem;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .lab-ind {
+      font-size: 0.76rem;
       font-weight: 600;
-      padding: 0.15rem 0.45rem;
-      border-radius: 4px;
-      background: var(--tag-bg);
       color: var(--accent);
-      margin-right: 0.35rem;
+      margin-bottom: 0.4rem;
     }
-    .badge.live { background: #d4f4dd; color: #0a5c2d; }
-    .links { margin-top: 0.75rem; font-size: 0.85rem; display: flex; gap: 0.75rem; flex-wrap: wrap; }
-    .links a { color: var(--accent); font-weight: 600; text-decoration: none; }
-    .links a:hover { text-decoration: underline; }
+    .lab-svc {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 0 0 0.55rem;
+    }
+    .lab-cost {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      color: var(--muted);
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--line);
+    }
+    .lab-links {
+      margin-top: 0.75rem;
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .lab-links a {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 0.34rem 0.65rem;
+      border-radius: 5px;
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      background: var(--surface-alt);
+    }
+    .lab-links a:hover { border-color: var(--accent); color: var(--accent); }
+    .lab-links a.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
   </style>
 </head>
 <body>
-  <main>
-    <div class="banner">Offline catalog · 15 AWS Data &amp; AI labs · $0.00 AWS spend · run make serve-catalog for Live Local Studio</div>
-    <h1>AWS Labs: Latest Data &amp; AI IaC Library</h1>
-    <p>Frugal, schema-verified CloudFormation prototypes and composed pilot blueprints across realistic fictional industries. Every lab supports local offline validation, 14-rule WAF Policy-as-Code + SARIF 2.1.0 &amp; cost-model coverage gates, dated list-price estimation, explicit sandbox approval guards, and verified teardown.</p>
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark">AL</span>
+        <span>AWS Labs Studio</span>
+      </a>
+      <span class="proto-tag">Open-Source Prototype</span>
+      <nav class="topbar-nav" aria-label="Primary navigation">
+        <a href="./index.html" class="active">Catalog (15)</a>
+        <a href="./workbench.html">Workbench</a>
+        <a href="../docs/WAF_EXPERT_REVIEW.md">WAF Review</a>
+      </nav>
+    </div>
+    <div class="topbar-right">
+      <span class="engine-pill" id="cat-engine-pill">
+        <span class="dot"></span>
+        <span id="cat-engine-label">Offline Catalog · $0.00</span>
+      </span>
+      <div class="theme-toggle" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="system">System</button>
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+      </div>
+    </div>
+  </header>
 
-    <div class="filters" role="group" aria-label="Filter labs by category">
-      <button type="button" class="active" data-cat="all">All (15)</button>
-      <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (6)</button>
-      <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (4)</button>
-      <button type="button" data-cat="data">AI-Native Storage &amp; Data (5)</button>
+  <div class="cya-strip" role="note">
+    <span>
+      <strong>EXPERIMENTAL OPEN-SOURCE PROTOTYPE (AS-IS):</strong>
+      Unofficial AWS Data &amp; AI testbed · Not affiliated with AWS · Synthetic data only · Not production advice.
+    </span>
+    <span>Run <code>make serve-catalog</code> for Live Local Python Execution</span>
+  </div>
+
+  <main class="catalog-main">
+    <section class="hero">
+      <div>
+        <div class="pill-row">
+          <span class="pill amber">Latest AWS Data &amp; AI Services</span>
+          <span class="pill">cfn-lint + botocore Stubber + Cedar Proofs</span>
+        </div>
+        <h1>AWS Labs: Open-Source IaC Prototype Library</h1>
+        <p>Frugal, schema-verified CloudFormation prototypes and composed pilot blueprints across realistic fictional industries. Validate architectures, positive/negative security controls, and TCO tradeoffs locally at $0.00 AWS spend before authorizing a sandbox deploy.</p>
+      </div>
+      <div class="hero-stats" aria-label="Library summary metrics">
+        <div class="stat-box"><strong>15</strong><span>Labs</span></div>
+        <div class="stat-box"><strong>14</strong><span>WAF Rules</span></div>
+        <div class="stat-box"><strong>$0.00</strong><span>Offline Run</span></div>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="Filter labs by category">
+        <button type="button" class="active" data-cat="all">All (15)</button>
+        <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (6)</button>
+        <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (4)</button>
+        <button type="button" data-cat="data">AI-Native Storage &amp; Data (5)</button>
+      </div>
+      <input type="search" id="cat-search" class="cat-search" placeholder="Search services, industries..." aria-label="Search labs" />
     </div>
 
     <div class="grid" id="lab-grid"></div>
+
+    <footer class="cya-footer" role="contentinfo">
+      <span><strong>CYA Prototype Notice:</strong> Experimental open-source reference prototypes for evaluating latest AWS services. Provided "as-is" without warranty; zero real PII; operator approval required for any live AWS sandbox deploy.</span>
+      <span>Not affiliated with or endorsed by Amazon Web Services.</span>
+    </footer>
   </main>
 
   <script>
     (function () {
+      "use strict";
       const LABS = [
+        {
+          slug: "regulated-claims-copilot",
+          title: "Composed 5-Plane Pilot: Regulated Claims Adjudication Copilot",
+          cat: "agentic",
+          tier: "5-Plane Pilot Blueprint",
+          featured: true,
+          industry: "Regulated Insurance & Healthcare Adjudication",
+          services: "S3 Vectors, Automated Reasoning Guardrail, AgentCore Runtime/Cedar, Aurora DSQL, Lambda Durable, S3 Tables PutRows",
+          cost: "~$0.0385/run · $0.00/day idle",
+          readme: "../labs/regulated-claims-copilot/README.md"
+        },
         {
           slug: "agentcore-member-services",
           title: "AgentCore: Credit Union Member Operations Sandbox",
@@ -118,12 +264,22 @@
           slug: "agentcore",
           title: "AgentCore: Governed Equipment Checkout Desk",
           cat: "agentic",
-          tier: "Offline validated (2026-12-24)",
+          tier: "Offline qualified (2026-12-25)",
           industry: "Media Production & Broadcast Operations",
-          services: "AgentCore Harness, Gateway, Cedar PolicyEngine (ENFORCE), Lambda",
+          services: "AgentCore Harness, Gateway, Cedar PolicyEngine (ENFORCE), Lambda, verify_clean",
           cost: "~$0.021/run · $0.00/day idle",
           preview: "./agentcore/",
           readme: "../labs/agentcore/README.md"
+        },
+        {
+          slug: "strands-agentcore-lakehouse",
+          title: "Strands Agent on AgentCore Runtime + S3 Tables PutRows",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Enterprise Supply Chain & Manufacturing",
+          services: "AgentCore Runtime (Python 3.13), Gateway Cedar ENFORCE, S3 Tables PutRows",
+          cost: "~$0.015/run · $0.00/day idle",
+          readme: "../labs/strands-agentcore-lakehouse/README.md"
         },
         {
           slug: "agentcore-code-interpreter",
@@ -144,6 +300,56 @@
           services: "AWS Lambda DurableConfig, Bedrock Nova Lite, DynamoDB On-Demand",
           cost: "~$0.004/run · $0.00/day idle",
           readme: "../labs/lambda-durable-agent/README.md"
+        },
+        {
+          slug: "s3-vectors-rag",
+          title: "Amazon S3 Vectors: Sub-Penny Clinical Protocol Semantic Retrieval",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Healthcare & Clinical Research",
+          services: "S3 Vectors VectorBucket, Index (cosine float32), Titan Embed v2",
+          cost: "~$0.006/run · $0.00/day idle",
+          readme: "../labs/s3-vectors-rag/README.md"
+        },
+        {
+          slug: "s3-tables-lakehouse",
+          title: "Amazon S3 Tables & Athena: Managed Iceberg Cold-Chain Lakehouse",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Global Logistics & Cold-Chain Supply",
+          services: "S3 Tables TableBucket/Namespace/Table (Iceberg), Athena WorkGroup Cutoff",
+          cost: "~$0.005/run · $0.00/day idle",
+          readme: "../labs/s3-tables-lakehouse/README.md"
+        },
+        {
+          slug: "s3-metadata-governance",
+          title: "Amazon S3 Metadata V2 & Athena: Live Journal PII Governance",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Cybersecurity & Financial Data Governance",
+          services: "S3 Metadata V2 (Journal + Inventory Tables), Athena 100 MB Cutoff, Lambda",
+          cost: "~$0.006/run · $0.00/day idle",
+          readme: "../labs/s3-metadata-governance/README.md"
+        },
+        {
+          slug: "aurora-dsql-ledger",
+          title: "Amazon Aurora DSQL: Serverless Active-Active Clearing Ledger",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "FinTech & Payment Clearing",
+          services: "Aurora DSQL Cluster (IAM-only auth), Lambda OCC 40001 Retry",
+          cost: "~$0.012/run · $0.00/day idle",
+          readme: "../labs/aurora-dsql-ledger/README.md"
+        },
+        {
+          slug: "clean-rooms-privacy-analytics",
+          title: "AWS Clean Rooms: Differential Privacy Multi-Party Cohort Overlap",
+          cat: "data",
+          tier: "Offline validated (2026-12-24)",
+          industry: "Retail Media & Healthcare Cohort Insights",
+          services: "Clean Rooms Collaboration, Membership, ConfiguredTable, DP Budget",
+          cost: "~$0.041/run · $0.00/day idle",
+          readme: "../labs/clean-rooms-privacy-analytics/README.md"
         },
         {
           slug: "bedrock-automated-reasoning",
@@ -184,97 +390,63 @@
           services: "Bedrock Flow, FlowVersion, FlowAlias, Guardrail, Lambda",
           cost: "~$0.005/run · $0.00/day idle",
           readme: "../labs/bedrock-flows-orchestration/README.md"
-        },
-        {
-          slug: "s3-vectors-rag",
-          title: "Amazon S3 Vectors: Sub-Penny Clinical Protocol Semantic Retrieval",
-          cat: "data",
-          tier: "Offline validated (2026-12-24)",
-          industry: "Healthcare & Clinical Research",
-          services: "S3 Vectors VectorBucket, Index (cosine float32), Titan Embed v2",
-          cost: "~$0.006/run · $0.00/day idle",
-          readme: "../labs/s3-vectors-rag/README.md"
-        },
-        {
-          slug: "s3-tables-lakehouse",
-          title: "Amazon S3 Tables & Athena: Managed Iceberg Cold-Chain Lakehouse",
-          cat: "data",
-          tier: "Offline validated (2026-12-24)",
-          industry: "Global Logistics & Cold-Chain Supply",
-          services: "S3 Tables TableBucket/Namespace/Table (Iceberg), Athena WorkGroup Cutoff",
-          cost: "~$0.005/run · $0.00/day idle",
-          readme: "../labs/s3-tables-lakehouse/README.md"
-        },
-        {
-          slug: "aurora-dsql-ledger",
-          title: "Amazon Aurora DSQL: Serverless Active-Active Clearing Ledger",
-          cat: "data",
-          tier: "Offline validated (2026-12-24)",
-          industry: "FinTech & Payment Clearing",
-          services: "Aurora DSQL Cluster (IAM-only auth), Lambda OCC 40001 Retry",
-          cost: "~$0.012/run · $0.00/day idle",
-          readme: "../labs/aurora-dsql-ledger/README.md"
-        },
-        {
-          slug: "clean-rooms-privacy-analytics",
-          title: "AWS Clean Rooms: Differential Privacy Multi-Party Cohort Overlap",
-          cat: "data",
-          tier: "Offline validated (2026-12-24)",
-          industry: "Retail Media & Healthcare Cohort Insights",
-          services: "Clean Rooms Collaboration, Membership, ConfiguredTable, DP Budget",
-          cost: "~$0.041/run · $0.00/day idle",
-          readme: "../labs/clean-rooms-privacy-analytics/README.md"
-        },
-        {
-          slug: "s3-metadata-governance",
-          title: "Amazon S3 Metadata V2 & Athena: Live Journal PII Governance",
-          cat: "data",
-          tier: "Offline validated (2026-12-24)",
-          industry: "Cybersecurity & Financial Data Governance",
-          services: "S3 Metadata V2 (Journal + Inventory Tables), Athena 100 MB Cutoff, Lambda",
-          cost: "~$0.006/run · $0.00/day idle",
-          readme: "../labs/s3-metadata-governance/README.md"
-        },
-        {
-          slug: "strands-agentcore-lakehouse",
-          title: "Strands Agent on AgentCore Runtime + S3 Tables PutRows",
-          cat: "agentic",
-          tier: "Offline validated (2026-12-24)",
-          industry: "Enterprise Supply Chain & Manufacturing",
-          services: "AgentCore Runtime (Python 3.13), Gateway Cedar ENFORCE, S3 Tables PutRows",
-          cost: "~$0.015/run · $0.00/day idle",
-          readme: "../labs/strands-agentcore-lakehouse/README.md"
-        },
-        {
-          slug: "regulated-claims-copilot",
-          title: "Composed 5-Plane Pilot: Regulated Claims Adjudication Copilot",
-          cat: "agentic",
-          tier: "Offline validated (5-plane pilot blueprint)",
-          industry: "Regulated Insurance & Healthcare Adjudication",
-          services: "S3 Vectors, Automated Reasoning Guardrail, AgentCore Runtime/Cedar, Aurora DSQL, Lambda Durable, S3 Tables PutRows",
-          cost: "~$0.0385/run · $0.00/day idle",
-          readme: "../labs/regulated-claims-copilot/README.md"
         }
       ];
 
+      // 3-Way System / Light / Dark Theme Engine
+      const THEME_KEY = "aws-labs-theme";
+      const mqDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : { matches: false, addEventListener: () => {} };
+      const themeButtons = Array.from(document.querySelectorAll("[data-theme-choice]"));
+
+      function applyTheme(choice) {
+        const pref = choice === "light" || choice === "dark" || choice === "system" ? choice : "system";
+        try { localStorage.setItem(THEME_KEY, pref); } catch (_e) {}
+        const resolved = pref === "system" ? (mqDark.matches ? "dark" : "light") : pref;
+        document.documentElement.dataset.theme = resolved;
+        themeButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.themeChoice === pref));
+      }
+
+      const qs = new URLSearchParams(window.location.search);
+      let savedTheme = "system";
+      try { savedTheme = localStorage.getItem(THEME_KEY) || "system"; } catch (_e) {}
+      applyTheme(qs.get("theme") || savedTheme);
+      themeButtons.forEach((btn) => btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice)));
+      if (mqDark.addEventListener) {
+        mqDark.addEventListener("change", () => {
+          let cur = "system";
+          try { cur = localStorage.getItem(THEME_KEY) || "system"; } catch (_e) {}
+          if (cur === "system") applyTheme("system");
+        });
+      }
+
+      let activeCat = "all";
       const grid = document.getElementById("lab-grid");
-      function render(cat) {
-        const list = cat === "all" ? LABS : LABS.filter((l) => l.cat === cat);
+      const searchEl = document.getElementById("cat-search");
+
+      function render() {
+        const q = (searchEl.value || "").trim().toLowerCase();
+        const list = LABS.filter((l) => {
+          const catOk = activeCat === "all" || l.cat === activeCat;
+          const qOk = !q || `${l.slug} ${l.title} ${l.industry} ${l.services}`.toLowerCase().includes(q);
+          return catOk && qOk;
+        });
         grid.innerHTML = list.map((l) => `
-          <article class="lab">
+          <article class="lab-card ${l.featured ? "featured" : ""} ${l.live ? "live" : ""}">
             <div>
-              <div class="meta">
-                <span class="badge ${l.live ? "live" : ""}">${l.tier}</span>
+              <div class="pill-row">
+                <span class="pill ${l.live ? "tier" : (l.featured ? "amber" : "")}">${l.tier}</span>
               </div>
               <h2>${l.title}</h2>
-              <div class="meta"><strong>${l.industry}</strong></div>
-              <p style="font-size:0.86rem;margin:0.35rem 0;">${l.services}</p>
-              <div class="meta">Estimate (unmeasured): ${l.cost}</div>
+              <div class="lab-ind">${l.industry}</div>
+              <p class="lab-svc">${l.services}</p>
             </div>
-            <div class="links">
-              <a href="./workbench.html?lab=${l.slug}">Launch Interactive Workbench</a>
-              ${l.preview ? `<a href="${l.preview}">Dedicated Preview</a>` : ""}
-              <a href="${l.readme}">README</a>
+            <div>
+              <div class="lab-cost">List est. (unmeasured): ${l.cost}</div>
+              <div class="lab-links">
+                <a class="primary" href="./workbench.html?lab=${l.slug}">Open Workbench</a>
+                ${l.preview ? `<a href="${l.preview}">Dedicated Preview</a>` : ""}
+                <a href="${l.readme}">README</a>
+              </div>
             </div>
           </article>
         `).join("");
@@ -284,10 +456,23 @@
         btn.addEventListener("click", () => {
           document.querySelectorAll(".filters button").forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
-          render(btn.dataset.cat);
+          activeCat = btn.dataset.cat;
+          render();
         });
       });
-      render("all");
+      searchEl.addEventListener("input", render);
+      render();
+
+      if (window.location.protocol !== "file:") {
+        fetch("/api/health", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((h) => {
+            if (!h || h.status !== "ok") return;
+            document.getElementById("cat-engine-pill").classList.add("live");
+            document.getElementById("cat-engine-label").textContent = "Live Local Python Engine · $0.00";
+          })
+          .catch(() => {});
+      }
     })();
   </script>
 </body>

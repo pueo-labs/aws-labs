@@ -12,14 +12,22 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 
 <p align="center">
   <a href="catalog/workbench.html">
-    <img src="docs/assets/studio-workbench.png" alt="AWS Labs Live Local Python Architecture Studio showing the 5-Plane Regulated Claims Adjudication Copilot, inline SVG enforcement diagram, and interactive controls" width="100%" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-workbench-dark.png" />
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-workbench-light.png" />
+      <img src="docs/assets/studio-workbench-dark.png" alt="AWS Labs Live Local Python Architecture Studio (System/Light/Dark Cloudscape-inspired UI) showing the 5-Plane Regulated Claims Adjudication Copilot, adaptive SVG enforcement diagram, and interactive controls" width="100%" />
+    </picture>
   </a>
 </p>
 
 <details>
-<summary>View 15-Lab Offline Catalog Overview screenshot</summary>
+<summary>View 15-Lab Offline Catalog Overview (adapts automatically to GitHub Light / Dark mode)</summary>
 <p align="center">
-  <img src="docs/assets/catalog-overview.png" alt="AWS Labs 15-lab interactive catalog overview with category filters and dated cost estimates" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/catalog-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/catalog-overview-light.png" />
+    <img src="docs/assets/catalog-overview-dark.png" alt="AWS Labs 15-lab interactive catalog overview with category filters, search, and System/Light/Dark mode" width="100%" />
+  </picture>
 </p>
 </details>
 

@@ -1,44 +1,81 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AWS Labs Interactive Offline Workbench</title>
+  <title>AWS Labs Workbench - Experimental Open-Source Data &amp; AI Prototypes</title>
   <link rel="stylesheet" href="./workbench.css" />
 </head>
 <body>
-  <header class="banner" id="studio-banner" role="banner">
-    <strong id="banner-mode">SIMULATED OFFLINE WORKBENCH</strong>
-    <span id="banner-detail">All AWS Data &amp; AI labs · $0.00 AWS spend · wire-verified against botocore 1.45.8 &amp; cfn-lint 1.64.0 · run <code>make serve-catalog</code> for Live Local Python Engine</span>
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark">AL</span>
+        <span>AWS Labs Studio</span>
+      </a>
+      <span class="proto-tag">Open-Source Prototype</span>
+      <nav class="topbar-nav" aria-label="Primary navigation">
+        <a href="./index.html">Catalog (15)</a>
+        <a href="./workbench.html" class="active">Workbench</a>
+        <a href="../docs/WAF_EXPERT_REVIEW.md">WAF Review</a>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <span class="engine-pill" id="engine-pill">
+        <span class="dot"></span>
+        <span id="engine-label">Static Simulator · $0.00</span>
+      </span>
+      <div class="theme-toggle" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="system">System</button>
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+      </div>
+    </div>
   </header>
+
+  <div class="cya-strip" role="note">
+    <span>
+      <strong>EXPERIMENTAL OPEN-SOURCE PROTOTYPE (AS-IS):</strong>
+      Unofficial AWS Data &amp; AI testbed · Not affiliated with AWS · Synthetic data only · Not production advice.
+    </span>
+    <span id="studio-meta">15 Labs · 14 WAF Rules · $0.00 Offline Spend</span>
+  </div>
 
   <div class="layout">
     <aside class="sidebar" aria-label="Lab selector">
-      <div class="sidebar-head">
-        <h1>AWS Labs</h1>
-        <a href="./index.html" class="back-link">Catalog Overview</a>
-      </div>
+      <input type="search" id="lab-filter" class="sidebar-search" placeholder="Filter 15 labs (S3, DSQL, Cedar...)" aria-label="Filter labs" />
+      <div class="sidebar-count" id="sidebar-count">15 Reference Labs</div>
       <nav id="lab-nav"></nav>
     </aside>
 
     <main class="workspace" id="workspace">
       <div class="lab-header">
         <div>
-          <span class="pill" id="lab-industry"></span>
-          <span class="pill tier" id="lab-tier"></span>
-          <h2 id="lab-title"></h2>
+          <div class="pill-row">
+            <span class="pill" id="lab-industry"></span>
+            <span class="pill tier" id="lab-tier"></span>
+            <span class="pill amber">Zero Idle Burn</span>
+          </div>
+          <h1 id="lab-title"></h1>
           <p id="lab-scenario" class="muted"></p>
         </div>
         <div class="header-links" id="lab-links"></div>
       </div>
 
       <section class="card">
-        <h3>1. Architecture &amp; Enforcement Boundary (Inline SVG)</h3>
+        <div class="card-head">
+          <h2>1. Architecture &amp; Enforcement Boundary</h2>
+          <span class="card-tag">INLINE SVG · ADAPTIVE THEME</span>
+        </div>
         <div id="arch-svg" class="svg-wrap" role="img" aria-label="Lab architecture diagram"></div>
       </section>
 
       <section class="card">
-        <h3>2. Interactive Positive &amp; Negative Control Simulator</h3>
+        <div class="card-head">
+          <h2>2. Interactive Positive &amp; Negative Control Simulator</h2>
+          <span class="card-tag">ZERO AWS SPEND · SYNTHETIC FIXTURES</span>
+        </div>
         <div id="sim-controls" class="controls"></div>
         <div class="sim-actions" id="sim-actions"></div>
         <pre id="sim-output" class="console" aria-live="polite"></pre>
@@ -46,18 +83,24 @@
 
       <div class="grid-2">
         <section class="card">
-          <h3>3. Real AWS CloudFormation &amp; Boto3 Wire Contract</h3>
-          <div class="sublabel">CloudFormation Resource Types (cfn-lint verified)</div>
+          <div class="card-head">
+            <h2>3. CloudFormation &amp; Boto3 Wire Contract</h2>
+            <span class="card-tag">CFN-LINT 1.64 + BOTOCORE 1.45</span>
+          </div>
+          <div class="sublabel">CloudFormation Resource Types</div>
           <ul id="cfn-list" class="chip-list"></ul>
-          <div class="sublabel">Boto3 Wire Operations (Stubber verified)</div>
+          <div class="sublabel">Boto3 Wire Operations (Stubber Verified)</div>
           <ul id="boto-list" class="chip-list"></ul>
-          <div class="sublabel">Lifecycle Commands (Zero AWS Spend Offline)</div>
+          <div class="sublabel">Sandbox Lifecycle Commands</div>
           <pre id="cli-commands" class="console small"></pre>
         </section>
 
         <section class="card">
-          <h3>4. Adjustable List-Price Estimator (Dated 2026-12-24 · Unmeasured)</h3>
-          <p class="muted small-note">List prices before any free tier or promotional credits.</p>
+          <div class="card-head">
+            <h2>4. List-Price Estimator (Unmeasured)</h2>
+            <span class="card-tag">SNAPSHOT 2026-12-24 · NO FREE TIER</span>
+          </div>
+          <p class="muted small-note">Public on-demand list prices before any free tier or promotional credits.</p>
           <div class="controls">
             <label for="est-runs">Bounded sandbox runs:
               <input id="est-runs" type="number" min="1" max="100" value="1" />
@@ -68,30 +111,36 @@
       </div>
 
       <section class="card" id="live-studio-card">
-        <h3>5. Live Local Python Architecture Studio ($0.00 AWS Spend)</h3>
+        <div class="card-head">
+          <h2>5. Live Local Python Execution &amp; Artifact Inspector</h2>
+          <span class="card-tag">LOCALHOST PYTHON · $0.00 AWS SPEND</span>
+        </div>
         <p class="muted small-note" id="live-studio-status">
-          Static file:// preview mode. Start <code>make serve-catalog</code> to execute real <code>validate.py</code>, 14-rule <code>policy_gate.py</code>, <code>plan.py</code>, and custom JSON payloads against real Python handlers directly from this browser.
+          Static preview mode. Start <code>make serve-catalog</code> to run real <code>validate.py</code>, 14-rule <code>policy_gate.py</code>, <code>plan.py</code>, and custom JSON payloads directly against this repo's Python handlers.
         </p>
         <div class="controls">
           <label for="studio-payload" style="width:100%;align-items:flex-start;flex-direction:column;">
             <span>Custom JSON Payload for Real Python Handler Invocation:</span>
-            <textarea id="studio-payload" rows="3" style="width:100%;font-family:ui-monospace,monospace;font-size:0.8rem;padding:0.45rem;border:1px solid var(--line);border-radius:5px;">{"mode": "offline"}</textarea>
+            <textarea id="studio-payload" rows="2" style="width:100%;font-family:ui-monospace,monospace;font-size:0.78rem;">{"mode": "offline"}</textarea>
           </label>
         </div>
         <div class="sim-actions" id="live-studio-actions">
-          <button type="button" class="primary" id="btn-live-validate" disabled>Run Real validate.py --offline</button>
-          <button type="button" id="btn-live-audit" disabled>Run 14-Rule WAF Policy &amp; Cost Gate</button>
-          <button type="button" id="btn-live-plan" disabled>Run Real plan.py</button>
-          <button type="button" id="btn-live-invoke" disabled>Invoke Real Python Handler</button>
+          <button type="button" class="primary" id="btn-live-validate" disabled>Run validate.py --offline</button>
+          <button type="button" id="btn-live-audit" disabled>Run 14-Rule WAF Gate</button>
+          <button type="button" id="btn-live-plan" disabled>Run plan.py</button>
+          <button type="button" id="btn-live-invoke" disabled>Invoke Python Handler</button>
           <button type="button" id="btn-live-cfn" disabled>Inspect CloudFormation YAML</button>
-          <button type="button" id="btn-live-src" disabled>Inspect Python Handler Source</button>
+          <button type="button" id="btn-live-src" disabled>Inspect Python Source</button>
         </div>
-        <pre id="live-studio-output" class="console small">Waiting for local studio backend (/api/health)...</pre>
+        <pre id="live-studio-output" class="console small">Waiting for local Python backend (/api/health)...</pre>
       </section>
 
       <section class="card" id="tco-studio-card">
-        <h3>6. Scale &amp; Architecture TCO Tradeoff Calculator (pricing/us-west-2.json)</h3>
-        <p class="muted small-note">Compare frugal pay-per-use serverless AWS Data &amp; AI patterns against traditional always-on baselines across production scale tiers (list prices, no free tier assumed).</p>
+        <div class="card-head">
+          <h2>6. Scale &amp; Architecture TCO Tradeoff Calculator</h2>
+          <span class="card-tag">PRICING/US-WEST-2.JSON</span>
+        </div>
+        <p class="muted small-note">Compare frugal scale-to-zero AWS Data &amp; AI architectures against traditional always-on baselines across scale tiers.</p>
         <div class="controls">
           <label>Pattern:
             <select id="tco-pattern">
@@ -103,14 +152,14 @@
           </label>
           <label>Monthly Requests:
             <select id="tco-reqs">
-              <option value="1000">1,000 / mo (Sandbox / Pilot)</option>
-              <option value="100000" selected>100,000 / mo (Production Pilot)</option>
+              <option value="1000">1,000 / mo (Sandbox)</option>
+              <option value="100000" selected>100,000 / mo (Pilot)</option>
               <option value="1000000">1,000,000 / mo (Growth)</option>
-              <option value="10000000">10,000,000 / mo (Enterprise Scale)</option>
+              <option value="10000000">10,000,000 / mo (Enterprise)</option>
             </select>
           </label>
           <label>Corpus (GB):
-            <input id="tco-gb" type="number" min="1" max="5000" value="10" style="width:80px;" />
+            <input id="tco-gb" type="number" min="1" max="5000" value="10" style="width:82px;" />
           </label>
         </div>
         <div class="sim-actions">
@@ -118,6 +167,11 @@
         </div>
         <pre id="tco-output" class="console small"></pre>
       </section>
+
+      <footer class="cya-footer" role="contentinfo">
+        <span><strong>CYA Prototype Notice:</strong> Experimental open-source reference code for testing &amp; validating latest AWS Data/AI services. Provided "as-is" without warranty; not production-ready and not security, legal, or financial advice.</span>
+        <span>Not affiliated with or endorsed by Amazon Web Services.</span>
+      </footer>
     </main>
   </div>
 
