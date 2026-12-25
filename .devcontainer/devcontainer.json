@@ -1,0 +1,24 @@
+{
+  "name": "aws-labs Zero-Spend Data & AI Studio",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "make setup && make test",
+  "forwardPorts": [8787],
+  "portsAttributes": {
+    "8787": {
+      "label": "AWS Labs Studio (Zero-Spend Python UI)",
+      "onAutoForward": "notify"
+    }
+  },
+  "remoteEnv": {
+    "AWS_EC2_METADATA_DISABLED": "true"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
+}

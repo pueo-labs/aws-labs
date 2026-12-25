@@ -130,7 +130,9 @@
           <button type="button" id="btn-live-plan" disabled>Run plan.py</button>
           <button type="button" id="btn-live-invoke" disabled>Invoke Python Handler</button>
           <button type="button" id="btn-live-cfn" disabled>Inspect CloudFormation YAML</button>
+          <button type="button" id="btn-live-graph" disabled>Inspect CFN Resource Graph</button>
           <button type="button" id="btn-live-src" disabled>Inspect Python Source</button>
+          <button type="button" class="danger" id="btn-live-redteam" disabled>Run 56-Vector Red-Team Suite</button>
         </div>
         <pre id="live-studio-output" class="console small">Waiting for local Python backend (/api/health)...</pre>
       </section>
@@ -166,6 +168,37 @@
           <button type="button" class="primary" id="btn-run-tco">Compare Monthly TCO</button>
         </div>
         <pre id="tco-output" class="console small"></pre>
+      </section>
+
+      <section class="card" id="advisor-card">
+        <div class="card-head">
+          <h2>7. Guided AWS Data &amp; AI Architecture Advisor</h2>
+          <span class="card-tag">TRADEOFFS &amp; BLUEPRINT MATCHER</span>
+        </div>
+        <p class="muted small-note">Select your workload pattern and constraints to match the right blueprint, review explicit "Why Not X?" alternatives, and estimate monthly serverless TCO.</p>
+        <div class="controls">
+          <label>Workload Pattern:
+            <select id="adv-usecase">
+              <option value="regulated_copilot">Regulated AI Copilot (5-Plane Pilot)</option>
+              <option value="rag_vector_search">Semantic RAG Vector Search</option>
+              <option value="lakehouse_iceberg">Managed Iceberg Analytics Lakehouse</option>
+              <option value="agentic_tool_governance">Agentic Tool Governance (Cedar ENFORCE)</option>
+              <option value="serverless_ledger_sql">Serverless Distributed SQL Ledger</option>
+              <option value="data_governance_pii">Real-Time S3 PII Governance</option>
+              <option value="multi_party_privacy">Multi-Party Clean Rooms Analytics</option>
+              <option value="document_and_finops_ai">Document AI + FinOps Prompt Routing</option>
+            </select>
+          </label>
+          <label>HITL Pause (hrs):
+            <input id="adv-hitl" type="number" min="0" max="720" value="0" style="width:72px;" />
+          </label>
+          <label><input type="checkbox" id="adv-pii" checked /> Strict PII / Compliance Gate</label>
+        </div>
+        <div class="sim-actions">
+          <button type="button" class="primary" id="btn-run-advisor">Recommend Architecture</button>
+          <button type="button" id="btn-jump-recommended">Jump to Recommended Lab</button>
+        </div>
+        <pre id="advisor-output" class="console small"></pre>
       </section>
 
       <footer class="cya-footer" role="contentinfo">

@@ -819,12 +819,26 @@
         studioOut.textContent = res.data.template_yaml || JSON.stringify(res.data, null, 2);
       };
 
+      document.getElementById("btn-live-graph").onclick = async () => {
+        const res = await callStudio(`/api/lab/${current.slug}/graph`);
+        studioOut.textContent = JSON.stringify(res.data, null, 2);
+      };
+
       document.getElementById("btn-live-src").onclick = async () => {
         const res = await callStudio(`/api/lab/${current.slug}/artifacts`);
         const sources = res.data.sources || [];
         studioOut.textContent = sources.length
           ? sources.map((s) => `# === ${s.path} ===\n${s.content}`).join("\n\n")
           : "No standalone src/*.py handler in this lab (CloudFormation/SQL/workflow lab).";
+      };
+
+      document.getElementById("btn-live-redteam").onclick = async () => {
+        const res = await callStudio("/api/redteam", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        studioOut.textContent = JSON.stringify(res.data, null, 2);
       };
     } catch (_err) {
       // Remain cleanly in static offline simulator mode
@@ -875,6 +889,64 @@
   }
   document.getElementById("btn-run-tco").onclick = runTcoComparison;
   runTcoComparison();
+
+  // Guided AWS Data & AI Architecture Decision Advisor (live POST /api/advisor with static fallback)
+  let lastRecommendedLab = "regulated-claims-copilot";
+  const STATIC_ADVISOR = {
+    regulated_copilot: { primary_lab: "regulated-claims-copilot", stack: ["S3 Vectors", "Automated Reasoning Guardrail", "AgentCore Runtime + Cedar ENFORCE", "Aurora DSQL + Lambda Durable", "S3 Tables PutRows"], why_not: "Avoids ~$350/mo OpenSearch Serverless idle floor and prevents LLM prompt-injection payouts via out-of-band Cedar." },
+    rag_vector_search: { primary_lab: "s3-vectors-rag", stack: ["S3 Vectors Index", "Bedrock Titan Embed v2", "Lambda JSON/X-Ray"], why_not: "Replaces OpenSearch Serverless (~$350.40/mo 2-OCU floor) with ~$0.06/GB-mo serverless vectors." },
+    lakehouse_iceberg: { primary_lab: "s3-tables-lakehouse", stack: ["S3 Tables Managed Iceberg", "Athena WorkGroup 100 MB Cutoff"], why_not: "Eliminates manual Parquet compaction and 24x7 warehouse node idle spend." },
+    agentic_tool_governance: { primary_lab: "agentcore", stack: ["AgentCore Runtime/Harness", "Gateway + Cedar PolicyEngine (ENFORCE)", "Formal cedarpy Proofs"], why_not: "IAM roles alone cannot enforce argument-level business bounds like payout <= 5000." },
+    serverless_ledger_sql: { primary_lab: "aurora-dsql-ledger", stack: ["Aurora DSQL Active-Active SQL", "SigV4 IAM Auth", "OCC 40001 Retry Loop"], why_not: "Eliminates ~$190/mo provisioned Aurora idle cost and static DB passwords." },
+    data_governance_pii: { primary_lab: "s3-metadata-governance", stack: ["S3 Metadata V2 Journal + Inventory", "Athena 100 MB Cutoff", "Lambda PII Auditor"], why_not: "Near-real-time Iceberg journal replaces 24-hour batch S3 Inventory CSV exports." },
+    multi_party_privacy: { primary_lab: "clean-rooms-privacy-analytics", stack: ["AWS Clean Rooms Collaboration", "Differential Privacy Budget (Epsilon=5, k>=25)"], why_not: "Blocks raw partner row exfiltration and repeated differencing re-identification." },
+    document_and_finops_ai: { primary_lab: "bedrock-intelligent-routing", stack: ["Intelligent Prompt Router (Nova Lite/Pro)", "ApplicationInferenceProfile", "Bedrock Data Automation"], why_not: "Cuts inference spend dramatically vs routing 100% of simple tickets to frontier/Pro models." }
+  };
+
+  async function runAdvisor() {
+    const useCase = document.getElementById("adv-usecase").value;
+    const hitlHours = Number(document.getElementById("adv-hitl").value || 0);
+    const complianceStrict = document.getElementById("adv-pii").checked;
+    const out = document.getElementById("advisor-output");
+    if (window.location.protocol !== "file:") {
+      try {
+        const resp = await fetch("/api/advisor", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ use_case: useCase, hitl_hours: hitlHours, compliance_strict: complianceStrict })
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          lastRecommendedLab = data.primary_lab || lastRecommendedLab;
+          out.textContent = JSON.stringify(data, null, 2);
+          return;
+        }
+      } catch (_err) {
+        // Fallback to static advisor below
+      }
+    }
+    const rec = STATIC_ADVISOR[useCase] || STATIC_ADVISOR.regulated_copilot;
+    lastRecommendedLab = rec.primary_lab;
+    const addons = [];
+    if (hitlHours > 0 && rec.primary_lab !== "regulated-claims-copilot") addons.push("Pair with labs/lambda-durable-agent ($0 idle HITL pause/replay).");
+    if (complianceStrict && rec.primary_lab !== "s3-metadata-governance") addons.push("Pair with labs/s3-metadata-governance + 14-rule WAF SARIF gate.");
+    out.textContent = JSON.stringify({
+      mode: "static_advisor_fallback",
+      use_case: useCase,
+      primary_lab: rec.primary_lab,
+      recommended_stack: rec.stack,
+      why_not_alternatives: rec.why_not,
+      contextual_addons: addons
+    }, null, 2);
+  }
+  const btnAdv = document.getElementById("btn-run-advisor");
+  if (btnAdv) btnAdv.onclick = runAdvisor;
+  const btnJump = document.getElementById("btn-jump-recommended");
+  if (btnJump) btnJump.onclick = () => {
+    selectLab(lastRecommendedLab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  runAdvisor();
 
   initLiveStudio();
 })();

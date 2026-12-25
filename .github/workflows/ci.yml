@@ -46,6 +46,9 @@ jobs:
       - name: Run repo-wide Cedar policy equivalence & boundary proofs (all 4 Cedar labs)
         run: python tools/prove_all_cedar.py
 
+      - name: Run 56-vector Adversarial Red-Team & Chaos Resilience Suite ($0 AWS spend)
+        run: python tools/redteam_suite.py
+
       - name: Run offline validation across all 15 labs via unified control plane
         run: python tools/lab_ctl.py validate-all --run-id CiRun01
 

@@ -294,6 +294,11 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
                     )
                     self._send_json(200 if rc == 0 else 500, data)
                     return
+                if action == "graph":
+                    from tools.cfn_graph import build_cfn_graph
+
+                    self._send_json(200, build_cfn_graph(lab_dir / "infra" / "template.yaml"))
+                    return
             self._send_json(404, {"error": f"Unknown API endpoint '{path}'"})
             return
         if not self._is_safe_static_path(path):
@@ -316,6 +321,38 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
                 avg_tokens_per_req=int(body.get("avg_tokens_per_req") or 800),
             )
             self._send_json(200 if "error" not in res else 400, res)
+            return
+        if path == "/api/redteam":
+            try:
+                body = self._read_json_body()
+            except json.JSONDecodeError as exc:
+                self._send_json(400, {"error": f"Invalid JSON body: {exc}"})
+                return
+            from tools.redteam_suite import run_redteam_suite
+
+            lab_filter = body.get("lab")
+            if lab_filter is not None and str(lab_filter) != "platform" and _valid_lab_dir(str(lab_filter)) is None:
+                self._send_json(404, {"error": f"Unknown lab '{lab_filter}'"})
+                return
+            report = run_redteam_suite(lab_filter=str(lab_filter) if lab_filter else None)
+            self._send_json(200 if report["all_defended"] else 500, report)
+            return
+        if path == "/api/advisor":
+            try:
+                body = self._read_json_body()
+            except json.JSONDecodeError as exc:
+                self._send_json(400, {"error": f"Invalid JSON body: {exc}"})
+                return
+            from tools.architecture_advisor import advise_architecture
+
+            rec = advise_architecture(
+                use_case=str(body.get("use_case") or "regulated_copilot"),
+                monthly_requests=int(body.get("monthly_requests") or 100_000),
+                corpus_gb=float(body.get("corpus_gb") or 10.0),
+                compliance_strict=bool(body.get("compliance_strict", True)),
+                hitl_hours=float(body.get("hitl_hours") or 0.0),
+            )
+            self._send_json(200, rec)
             return
 
         parts = path.strip("/").split("/")

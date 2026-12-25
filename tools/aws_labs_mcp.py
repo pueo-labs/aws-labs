@@ -135,6 +135,54 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "description": "Run cfn-lint flagship Data & AI coverage diff, pricing catalog freshness/drift check, and digest-bound claim integrity audit.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "aws_cfn_dependency_graph",
+        "description": "Extract real CloudFormation resource nodes, !Ref/!GetAtt/!Sub/DependsOn edges, and billable service annotations directly from a lab's infra/template.yaml.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lab": {"type": "string", "description": "Lab slug under labs/ (e.g. regulated-claims-copilot)."},
+            },
+            "required": ["lab"],
+        },
+    },
+    {
+        "name": "aws_redteam_run",
+        "description": "Execute the 56-vector Adversarial Red-Team & Chaos Resilience Suite locally ($0 AWS spend) across Cedar policies, SMT guardrails, DP budgets, OCC ledgers, Athena cutoffs, and MCP security guards.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "lab": {"type": "string", "description": "Optional lab slug or 'platform'; omit to run all 56 vectors."},
+            },
+        },
+    },
+    {
+        "name": "aws_architecture_advisor",
+        "description": "Recommend an AWS Data & AI reference blueprint with explicit 'Why Not X?' tradeoffs, contextual add-ons, and monthly TCO estimates from pricing/us-west-2.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "use_case": {
+                    "type": "string",
+                    "enum": [
+                        "regulated_copilot",
+                        "rag_vector_search",
+                        "lakehouse_iceberg",
+                        "agentic_tool_governance",
+                        "serverless_ledger_sql",
+                        "data_governance_pii",
+                        "multi_party_privacy",
+                        "document_and_finops_ai",
+                    ],
+                    "default": "regulated_copilot",
+                },
+                "monthly_requests": {"type": "integer", "default": 100000},
+                "corpus_gb": {"type": "number", "default": 10.0},
+                "compliance_strict": {"type": "boolean", "default": True},
+                "hitl_hours": {"type": "number", "default": 0.0},
+            },
+        },
+    },
 ]
 
 
@@ -266,6 +314,39 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             "price_drift": _run_py("tools/aws_research.py", ["price-drift"]),
             "claim_audit": _run_py("tools/aws_research.py", ["claim-audit"]),
         }
+
+    if name == "aws_cfn_dependency_graph":
+        slug = str(arguments.get("lab") or "")
+        if not SLUG_RE.match(slug):
+            return {"error": f"Invalid lab slug '{slug}'"}
+        tpl = (REPO_ROOT / "labs" / slug / "infra" / "template.yaml").resolve()
+        if tpl.parent.parent.parent != (REPO_ROOT / "labs").resolve() or not tpl.exists():
+            return {"error": f"Lab template for '{slug}' not found"}
+        from tools.cfn_graph import build_cfn_graph
+
+        return build_cfn_graph(tpl)
+
+    if name == "aws_redteam_run":
+        from tools.redteam_suite import run_redteam_suite
+
+        lab_filter = arguments.get("lab")
+        if lab_filter is not None:
+            lf = str(lab_filter)
+            if lf != "platform" and (not SLUG_RE.match(lf) or not (REPO_ROOT / "labs" / lf).is_dir()):
+                return {"error": f"Invalid lab filter '{lf}'"}
+            return run_redteam_suite(lab_filter=lf)
+        return run_redteam_suite()
+
+    if name == "aws_architecture_advisor":
+        from tools.architecture_advisor import advise_architecture
+
+        return advise_architecture(
+            use_case=str(arguments.get("use_case") or "regulated_copilot"),
+            monthly_requests=int(arguments.get("monthly_requests") or 100_000),
+            corpus_gb=float(arguments.get("corpus_gb") or 10.0),
+            compliance_strict=bool(arguments.get("compliance_strict", True)),
+            hitl_hours=float(arguments.get("hitl_hours") or 0.0),
+        )
 
     return {"error": f"Unknown tool '{name}'"}
 

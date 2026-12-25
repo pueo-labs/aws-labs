@@ -45,10 +45,13 @@ Enforced natively by `tools/policy_gate.py --strict --sarif <path>` and expresse
 | `GET /api/health` | Signals Live Local Python Studio connectivity to `catalog/workbench.html` |
 | `GET /api/labs` | Lists all 15 labs with versions, template SHA-256 digests, and claim freshness |
 | `GET /api/lab/<slug>/artifacts` | Returns live `manifest.json`, `infra/template.yaml`, Python sources (`src/`, `lambda/`, `backend/`, `webapp/`), and fixtures |
+| `GET /api/lab/<slug>/graph` | Parses `infra/template.yaml` into real resource nodes, `!Ref`/`!GetAtt`/`!Sub`/`DependsOn` edges, and billable service annotations (`tools/cfn_graph.py`) |
 | `GET /api/lab/<slug>/plan` | Executes the lab's real `scripts/plan.py` dry-run and returns the price card |
 | `POST /api/lab/<slug>/validate` | Executes the lab's real `scripts/validate.py --offline` and returns its receipt |
 | `POST /api/lab/<slug>/audit` | Runs the 14-rule `tools/policy_gate.py --lab <slug>` gate |
 | `POST /api/lab/<slug>/invoke` | Invokes the lab's real Python `lambda_handler` (or offline engine) with custom JSON input |
+| `POST /api/redteam` | Executes the 56-vector Adversarial Red-Team & Chaos Resilience Suite (`tools/redteam_suite.py`) across one lab or the entire repo |
+| `POST /api/advisor` | Runs the Guided AWS Data & AI Architecture Decision Advisor (`tools/architecture_advisor.py`) with "Why Not X?" tradeoffs and monthly TCO |
 | `GET /api/tco/benchmarks` & `POST /api/tco` | Computes monthly frugal serverless vs always-on comparator TCO across 1k to 10M req/mo using `pricing/us-west-2.json` |
 
 ## 4. Shared Lifecycle Engine (`shared/aws_labs_core/`)

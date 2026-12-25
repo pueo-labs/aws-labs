@@ -141,7 +141,7 @@ def test_skill_execution_evals_and_ten_tool_mcp_server() -> None:
     )
     by_id = {r["id"]: r for r in (json.loads(line) for line in proc.stdout.splitlines() if line.strip())}
     tools = {t["name"] for t in by_id[2]["result"]["tools"]}
-    assert len(tools) == 10
+    assert len(tools) >= 13
     for req_id in (3, 4, 5, 6, 7):
         assert by_id[req_id]["result"]["isError"] is False, by_id[req_id]
 

@@ -4,13 +4,16 @@ RUFF ?= .venv/bin/ruff
 LAB ?= s3-vectors-rag
 RUN_ID ?= DemoRun01
 
-.PHONY: help setup test audit validate-all matrix radar serve-catalog mcp lab-plan lab-validate
+.PHONY: help setup test audit redteam graph advisor validate-all matrix radar serve-catalog mcp lab-plan lab-validate
 
 help:
 	@echo "AWS Labs Makefile (Zero AWS Spend Offline Defaults)"
 	@echo "  make setup          - Create .venv and install offline dev/moto/cfn-lint tools"
-	@echo "  make test           - Run full pytest suite (unit, Cedar, Stubber, moto CFN, MCP, policy gate, Studio API)"
-	@echo "  make audit          - Run 14-rule WAF policy_gate (+SARIF), lab-audit, pricing-audit, price-drift, Cedar proof, ruff"
+	@echo "  make test           - Run full pytest suite (unit, Cedar, Red-Team, Stubber, moto CFN, 13-tool MCP, Studio API)"
+	@echo "  make audit          - Run 14-rule WAF policy_gate, 56-vector Red-Team, Cedar proofs, lab/pricing/claim audits, ruff"
+	@echo "  make redteam        - Run 56-vector Adversarial Red-Team & Chaos Resilience Suite"
+	@echo "  make graph LAB=<slug> - Extract real CloudFormation dependency graph & billable nodes"
+	@echo "  make advisor        - Run Guided AWS Data & AI Architecture Decision Advisor"
 	@echo "  make validate-all   - Run --offline validation across all 15 labs"
 	@echo "  make matrix         - Regenerate docs/LAB_MATRIX.md from manifests and template digests"
 	@echo "  make radar          - Pull live public AWS What's New Data & AI RSS feed (no AWS creds)"
@@ -29,12 +32,22 @@ test:
 
 audit:
 	$(PYTHON) tools/prove_all_cedar.py
+	$(PYTHON) tools/redteam_suite.py
 	$(PYTHON) tools/policy_gate.py --strict
 	$(PYTHON) tools/aws_research.py lab-audit --strict
 	$(PYTHON) tools/aws_research.py pricing-audit
 	$(PYTHON) tools/aws_research.py price-drift
 	$(PYTHON) tools/aws_research.py claim-audit
 	$(RUFF) check shared tools tests labs/*/src labs/*/scripts labs/*/tests
+
+redteam:
+	$(PYTHON) tools/redteam_suite.py
+
+graph:
+	$(PYTHON) tools/cfn_graph.py $(LAB)
+
+advisor:
+	$(PYTHON) tools/architecture_advisor.py --use-case regulated_copilot
 
 validate-all:
 	$(PYTHON) tools/lab_ctl.py validate-all --run-id $(RUN_ID)

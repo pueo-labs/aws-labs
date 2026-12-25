@@ -36,9 +36,9 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 ## Why This Library Exists
 
 - **Current AWS Data & AI primitives, not stale boilerplate:** Covers Amazon Bedrock AgentCore (`Runtime`, `Harness`, `Gateway`, Cedar `Policy`, `CodeInterpreterCustom`, `Evaluator`), Amazon S3 Vectors, Amazon S3 Tables (`PutRows` Iceberg streaming), Amazon S3 Metadata V2, Amazon Aurora DSQL, Bedrock Automated Reasoning, Bedrock Data Automation, Intelligent Prompt Routing, Bedrock Flows, AWS Lambda Durable Functions, and AWS Clean Rooms Differential Privacy.
-- **Verified at four independent offline layers (`$0.00` spend):** Strict `cfn-lint 1.64.0 --parameters` (zero schema exemptions), `botocore 1.45.8` `Stubber` wire-contract tests, `moto` local AWS emulation, and `cedarpy` formal policy equivalence proofs across all 4 Cedar-governed labs.
-- **Production-pilot Well-Architected guardrails:** Enforces 14 automated security, IAM, reliability, observability, and FinOps rules (TLS-only S3 bucket policies, native Lambda JSON logging + X-Ray tracing, zero NAT Gateways, zero provisioned idle compute, and strict template-to-cost-model resource coverage) with SARIF 2.1.0 export.
-- **Self-updating agentic research workflow:** Ships a runnable 10-tool zero-credential stdio MCP server (`tools/aws_labs_mcp.py`), **7 progressive-disclosure Agent Skills** (`.agents/skills/` covering AWS Docs & Regional Availability, 6-Pillar Well-Architected Reviews, What's New Radar, CFN Schemas, FinOps Pricing, Lab Scaffolding, and Teardown Proofs with references & CI evals), Claude Code & Antigravity `v2.0.0` plugins, and a weekly automated AWS Data & AI Radar workflow.
+- **Verified at five independent offline layers (`$0.00` spend):** Strict `cfn-lint 1.64.0 --parameters` (zero schema exemptions), `botocore 1.45.8` `Stubber` wire-contract tests, `moto` local AWS emulation, `cedarpy` formal policy equivalence proofs across all 4 Cedar-governed labs, and a **56-vector Adversarial Red-Team & Chaos Suite** (`tools/redteam_suite.py`).
+- **Production-pilot Well-Architected guardrails:** Enforces 14 automated security, IAM, reliability, observability, and FinOps rules (TLS-only S3 bucket policies, native Lambda JSON logging + X-Ray tracing, zero NAT Gateways, zero provisioned idle compute, and strict template-to-cost-model resource coverage) with SARIF 2.1.0 export, live CloudFormation dependency graph inspection (`tools/cfn_graph.py`), and a Guided AWS Architecture Decision Advisor (`tools/architecture_advisor.py`).
+- **Self-updating agentic research workflow:** Ships a runnable **13-tool zero-credential stdio MCP server** (`tools/aws_labs_mcp.py`), **7 progressive-disclosure Agent Skills** (`.agents/skills/` covering AWS Docs & Regional Availability, 6-Pillar Well-Architected Reviews, What's New Radar, CFN Schemas, FinOps Pricing, Lab Scaffolding, and Teardown Proofs with references & CI evals), Claude Code & Antigravity `v2.0.0` plugins, a 1-click `.devcontainer/` setup, a manual GitHub Pages workflow, and a weekly automated AWS Data & AI Radar workflow.
 
 ---
 
@@ -46,11 +46,12 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 
 ```bash
 make setup          # Create .venv and install offline verification tools (zero AWS credentials)
-make test           # Run full 172-test offline suite (IaC, Stubber, moto, Cedar, MCP, Studio & TCO APIs)
-make audit          # Run 4-lab Cedar proof, 14-rule WAF gate, lab-audit, pricing/price-drift, claim-audit, ruff
+make test           # Run full offline pytest suite (IaC, Stubber, moto, Cedar, Red-Team, 13-tool MCP, Studio APIs)
+make audit          # Run 4-lab Cedar proof, 56-vector Red-Team, 14-rule WAF gate, lab/pricing/claim audits, ruff
+make redteam        # Run 56-vector Adversarial Red-Team & Chaos Resilience Suite ($0 AWS spend)
 make validate-all   # Run --offline validation across all 15 labs via tools/lab_ctl.py
-make serve-catalog  # Launch Live Local Python Architecture Studio & TCO Calculator at http://127.0.0.1:8787
-make mcp            # Start zero-credential stdio JSON-RPC 2.0 MCP server (tools/aws_labs_mcp.py)
+make serve-catalog  # Launch Live Local Python Studio, CFN Graph, Advisor & TCO UI at http://127.0.0.1:8787
+make mcp            # Start zero-credential 13-tool stdio JSON-RPC 2.0 MCP server (tools/aws_labs_mcp.py)
 ```
 
 Try the universal 1-touch bounded offline runner on any lab:
@@ -109,7 +110,7 @@ Detailed architecture, security governance, pricing methodology, and agent tooli
 | `labs/<slug>/` | Self-contained industry prototype: `README.md`, `manifest.json`, `infra/template.yaml`, `src/`, `fixtures/`, `scripts/`, `tests/` |
 | `modules/` | Reusable CloudFormation modules verified with `cfn-lint`, `policy_gate.py`, and `moto` |
 | `shared/aws_labs_core/` | Shared lifecycle engine (sandbox allowlists, early inventory, S3 bucket emptying on destroy, 3-valued `classify_teardown`, account redaction, bounded `botocore` config, claim freshness) |
-| `tools/` | `lab_ctl.py` (CLI + Live Studio + TCO API), `policy_gate.py` (14-rule WAF + SARIF), `prove_all_cedar.py`, `aws_docs.py` (docs, API ref, regional matrix, WAF checklist), `aws_research.py` (`whats-new`, `radar-diff`, `cfn-schema`, `price-drift`, `claim-audit`, `scaffold`), `aws_labs_mcp.py` (10-tool stdio MCP) |
+| `tools/` | `lab_ctl.py` (CLI + Live Studio + Graph/Red-Team/Advisor/TCO APIs), `policy_gate.py` (14-rule WAF + SARIF), `redteam_suite.py` (56-vector Red-Team & Chaos), `cfn_graph.py` (real CFN dependency graph), `architecture_advisor.py` (8-pattern tradeoff matcher), `prove_all_cedar.py`, `aws_docs.py`, `aws_research.py`, `aws_labs_mcp.py` (13-tool stdio MCP) |
 | `policies/` & `pricing/` | AWS CloudFormation Guard DSL rules (`policies/aws_labs.guard`) and dated multi-meter AWS list prices (`pricing/us-west-2.json`) |
 | `.agents/` & `.claude-plugin/` | Cross-harness Agent Skills, plugin/marketplace manifests, and `.mcp.json` server config |
 | `catalog/` | Zero-dependency offline browser catalog (`index.html`) and Live Local Python Architecture Studio (`workbench.html`) |

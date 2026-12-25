@@ -1,6 +1,6 @@
 # Agent Skills, Plugins & AWS MCP Integration
 
-`pueo-labs/aws-labs` ships **v2.0.0** cross-harness agent customizations built to the open [Agent Skills (`agentskills.io`)](https://agentskills.io) 3-stage progressive-disclosure standard (lean `SKILL.md` + 1-level-deep `references/` + deterministic backing tools + automated selection & execution evals in `.agents/skills/evals.json`), paired with a runnable **10-tool zero-credential stdio MCP server** and official AWS MCP server configs.
+`pueo-labs/aws-labs` ships **v2.0.0** cross-harness agent customizations built to the open [Agent Skills (`agentskills.io`)](https://agentskills.io) 3-stage progressive-disclosure standard (lean `SKILL.md` + 1-level-deep `references/` + deterministic backing tools + automated selection & execution evals in `.agents/skills/evals.json`), paired with a runnable **13-tool zero-credential stdio MCP server** and official AWS MCP server configs.
 
 ## 1. Seven Progressive-Disclosure Agent Skills (`.agents/skills/`)
 
@@ -19,7 +19,7 @@
 - **Antigravity:** Auto-discovers `.agents/skills/*/SKILL.md`, `.agents/plugins/aws-labs-research/plugin.json` (`v2.0.0`), and root `AGENTS.md`.
 - **Claude Code:** Packaged via `.claude-plugin/plugin.json` (`v2.0.0`) and `.claude-plugin/marketplace.json` (`v2.0.0`).
 - **MCP Servers (`.mcp.json`):**
-  - `aws-labs-local` (`python3 tools/aws_labs_mcp.py`, runnable JSON-RPC 2.0 stdio server exposing **10 tools**: `aws_cfn_schema_lookup`, `aws_boto3_operation_lookup`, `aws_whats_new_data_ai`, `aws_policy_and_cost_scan`, `aws_lab_validate_offline`, `aws_lab_list`, `aws_docs_and_regional_check`, `aws_waf_tco_advisor`, `aws_cedar_prove_all`, `aws_radar_diff_and_price_drift`)
+  - `aws-labs-local` (`python3 tools/aws_labs_mcp.py`, runnable JSON-RPC 2.0 stdio server exposing **13 tools**: `aws_cfn_schema_lookup`, `aws_boto3_operation_lookup`, `aws_whats_new_data_ai`, `aws_policy_and_cost_scan`, `aws_lab_validate_offline`, `aws_lab_list`, `aws_docs_and_regional_check`, `aws_waf_tco_advisor`, `aws_cedar_prove_all`, `aws_radar_diff_and_price_drift`, `aws_cfn_dependency_graph`, `aws_redteam_run`, `aws_architecture_advisor`)
   - `aws-knowledge-mcp-server` (`https://knowledge-mcp.global.api.aws`, official AWS remote docs & Well-Architected MCP, zero AWS credentials)
   - `aws-pricing-mcp-server` (`uvx awslabs.aws-pricing-mcp-server@latest`)
   - `aws-iac-mcp-server` (`uvx awslabs.aws-iac-mcp-server@latest`)
@@ -31,4 +31,4 @@ CI validates all 7 skills on every push:
 - `agentskills.io` frontmatter limits (`name <= 64`, `description <= 1024`, lean `SKILL.md <= 250 lines`, third-person trigger + non-trigger clauses).
 - Shallow 1-level-deep `references/*.md` link integrity (zero broken paths, zero em/en-dashes).
 - **Selection Evals (`.agents/skills/evals.json`):** Verifies trigger descriptions disambiguate `should_trigger` vs `should_not_trigger` queries across all 7 skills.
-- **Execution Evals:** Executes every skill's backing CLI tool and verifies all 10 MCP tools over live stdio JSON-RPC 2.0.
+- **Execution Evals:** Executes every skill's backing CLI tool and verifies all 13 MCP tools over live stdio JSON-RPC 2.0.
