@@ -100,6 +100,41 @@ TOOLS_SPEC: list[dict[str, Any]] = [
         "description": "List all labs in pueo-labs/aws-labs with versions, industries, evidence tiers, and template SHA-256 digests.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "aws_docs_and_regional_check",
+        "description": "Search official AWS Data/AI & Well-Architected docs, inspect botocore API reference docs, or check multi-Region CloudFormation resource availability (zero AWS credentials).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["docs-search", "regional-matrix", "api-ref", "waf-checklist"], "default": "docs-search"},
+                "query": {"type": "string", "description": "Search query for docs-search or resource type for regional-matrix or service for api-ref."},
+                "operation": {"type": "string", "description": "Optional operation name for api-ref."},
+                "pillar": {"type": "string", "description": "Optional WAF pillar for waf-checklist (all, security, reliability, cost_optimization, operational_excellence, performance_efficiency, sustainability)."},
+            },
+        },
+    },
+    {
+        "name": "aws_waf_tco_advisor",
+        "description": "Compare frugal serverless AWS Data & AI architectures against traditional always-on baselines (1k to 10M req/mo) using pricing/us-west-2.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "enum": ["vector_rag", "serverless_sql", "prompt_routing", "iceberg_lakehouse"], "default": "vector_rag"},
+                "monthly_requests": {"type": "integer", "default": 100000},
+                "corpus_gb": {"type": "number", "default": 10.0},
+            },
+        },
+    },
+    {
+        "name": "aws_cedar_prove_all",
+        "description": "Extract inline CloudFormation Cedar policies across all 4 Cedar-governed labs and prove equivalence via cedarpy in milliseconds.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "aws_radar_diff_and_price_drift",
+        "description": "Run cfn-lint flagship Data & AI coverage diff, pricing catalog freshness/drift check, and digest-bound claim integrity audit.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
 ]
 
 
@@ -191,6 +226,46 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
     if name == "aws_lab_list":
         return _run_py("tools/lab_ctl.py", ["list"])
+
+    if name == "aws_docs_and_regional_check":
+        action = str(arguments.get("action") or "docs-search")
+        if action == "docs-search":
+            args = ["docs-search"]
+            if arguments.get("query"):
+                args.append(str(arguments["query"]))
+            return _run_py("tools/aws_docs.py", args)
+        if action == "regional-matrix":
+            rtype = str(arguments.get("query") or "AWS::S3Vectors::Index")
+            return _run_py("tools/aws_docs.py", ["regional-matrix", rtype])
+        if action == "api-ref":
+            svc = str(arguments.get("query") or "s3tables")
+            args = ["api-ref", svc]
+            if arguments.get("operation"):
+                args.append(str(arguments["operation"]))
+            return _run_py("tools/aws_docs.py", args)
+        if action == "waf-checklist":
+            pillar = str(arguments.get("pillar") or "all")
+            return _run_py("tools/aws_docs.py", ["waf-checklist", "--pillar", pillar])
+        return {"error": f"Unknown aws_docs action '{action}'"}
+
+    if name == "aws_waf_tco_advisor":
+        from tools.lab_ctl import compute_tco_comparison
+
+        return compute_tco_comparison(
+            pattern=str(arguments.get("pattern") or "vector_rag"),
+            monthly_requests=int(arguments.get("monthly_requests") or 100_000),
+            corpus_gb=float(arguments.get("corpus_gb") or 10.0),
+        )
+
+    if name == "aws_cedar_prove_all":
+        return _run_py("tools/prove_all_cedar.py", [])
+
+    if name == "aws_radar_diff_and_price_drift":
+        return {
+            "radar_diff": _run_py("tools/aws_research.py", ["radar-diff"]),
+            "price_drift": _run_py("tools/aws_research.py", ["price-drift"]),
+            "claim_audit": _run_py("tools/aws_research.py", ["claim-audit"]),
+        }
 
     return {"error": f"Unknown tool '{name}'"}
 

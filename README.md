@@ -30,7 +30,7 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 - **Current AWS Data & AI primitives, not stale boilerplate:** Covers Amazon Bedrock AgentCore (`Runtime`, `Harness`, `Gateway`, Cedar `Policy`, `CodeInterpreterCustom`, `Evaluator`), Amazon S3 Vectors, Amazon S3 Tables (`PutRows` Iceberg streaming), Amazon S3 Metadata V2, Amazon Aurora DSQL, Bedrock Automated Reasoning, Bedrock Data Automation, Intelligent Prompt Routing, Bedrock Flows, AWS Lambda Durable Functions, and AWS Clean Rooms Differential Privacy.
 - **Verified at four independent offline layers (`$0.00` spend):** Strict `cfn-lint 1.64.0 --parameters` (zero schema exemptions), `botocore 1.45.8` `Stubber` wire-contract tests, `moto` local AWS emulation, and `cedarpy` formal policy equivalence proofs across all 4 Cedar-governed labs.
 - **Production-pilot Well-Architected guardrails:** Enforces 14 automated security, IAM, reliability, observability, and FinOps rules (TLS-only S3 bucket policies, native Lambda JSON logging + X-Ray tracing, zero NAT Gateways, zero provisioned idle compute, and strict template-to-cost-model resource coverage) with SARIF 2.1.0 export.
-- **Self-updating agentic research workflow:** Ships a runnable zero-credential stdio MCP server (`tools/aws_labs_mcp.py`), 5 cross-harness Agent Skills (`.agents/skills/`), Claude Code & Antigravity plugin manifests, and a weekly automated AWS Data & AI Radar workflow.
+- **Self-updating agentic research workflow:** Ships a runnable 10-tool zero-credential stdio MCP server (`tools/aws_labs_mcp.py`), **7 progressive-disclosure Agent Skills** (`.agents/skills/` covering AWS Docs & Regional Availability, 6-Pillar Well-Architected Reviews, What's New Radar, CFN Schemas, FinOps Pricing, Lab Scaffolding, and Teardown Proofs with references & CI evals), Claude Code & Antigravity `v2.0.0` plugins, and a weekly automated AWS Data & AI Radar workflow.
 
 ---
 
@@ -86,7 +86,7 @@ Detailed architecture, security governance, pricing methodology, and agent tooli
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, 4-layer offline verification pyramid, 14-rule WAF Policy-as-Code + SARIF 2.1.0 gate, Live Studio & TCO APIs |
 | [docs/WAF_EXPERT_REVIEW.md](docs/WAF_EXPERT_REVIEW.md) | AWS Well-Architected Framework pillar scorecard, bug-hunt resolutions, and pilot-to-production promotion checklist |
 | [docs/LIFECYCLE.md](docs/LIFECYCLE.md) | `Preview -> Plan -> Deploy -> Validate -> Destroy & verify` contract, sandbox guards, and 3-valued teardown (`unknown != clean`) |
-| [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) | 5 modular Agent Skills (`.agents/skills/`), Claude Code & Antigravity plugin bundles, local stdio MCP server, and research CLI |
+| [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) | 7 progressive-disclosure Agent Skills (`.agents/skills/` + references + evals), `v2.0.0` Claude Code & Antigravity plugins, 10-tool stdio MCP server, and `aws_docs.py` |
 | [docs/AWS_RADAR.md](docs/AWS_RADAR.md) | Live AWS What's New Data & AI launch tracking, `radar-diff` CFN coverage report, and `price-drift` auditing |
 | [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) | Auto-generated, zero-drift table of all 15 labs bound to `manifest.json`, `plan.py`, and template SHA-256 digests |
 | [modules/README.md](modules/README.md) | 3 reusable, fixture-free CloudFormation modules (`agentcore-policy-gateway`, `frugal-serverless-web-bff`, `frugal-s3-athena-workgroup`) |
@@ -101,7 +101,7 @@ Detailed architecture, security governance, pricing methodology, and agent tooli
 | `labs/<slug>/` | Self-contained industry prototype: `README.md`, `manifest.json`, `infra/template.yaml`, `src/`, `fixtures/`, `scripts/`, `tests/` |
 | `modules/` | Reusable CloudFormation modules verified with `cfn-lint`, `policy_gate.py`, and `moto` |
 | `shared/aws_labs_core/` | Shared lifecycle engine (sandbox allowlists, early inventory, S3 bucket emptying on destroy, 3-valued `classify_teardown`, account redaction, bounded `botocore` config, claim freshness) |
-| `tools/` | `lab_ctl.py` (CLI + Live Studio + TCO API), `policy_gate.py` (14-rule WAF + SARIF), `prove_all_cedar.py`, `aws_research.py` (`whats-new`, `radar-diff`, `cfn-schema`, `price-drift`, `claim-audit`, `scaffold`), `aws_labs_mcp.py` (stdio MCP) |
+| `tools/` | `lab_ctl.py` (CLI + Live Studio + TCO API), `policy_gate.py` (14-rule WAF + SARIF), `prove_all_cedar.py`, `aws_docs.py` (docs, API ref, regional matrix, WAF checklist), `aws_research.py` (`whats-new`, `radar-diff`, `cfn-schema`, `price-drift`, `claim-audit`, `scaffold`), `aws_labs_mcp.py` (10-tool stdio MCP) |
 | `policies/` & `pricing/` | AWS CloudFormation Guard DSL rules (`policies/aws_labs.guard`) and dated multi-meter AWS list prices (`pricing/us-west-2.json`) |
 | `.agents/` & `.claude-plugin/` | Cross-harness Agent Skills, plugin/marketplace manifests, and `.mcp.json` server config |
 | `catalog/` | Zero-dependency offline browser catalog (`index.html`) and Live Local Python Architecture Studio (`workbench.html`) |

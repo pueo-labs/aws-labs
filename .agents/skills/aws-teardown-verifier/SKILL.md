@@ -1,32 +1,29 @@
 ---
 name: aws-teardown-verifier
 description: >-
-  Designs and tests interrupted-deploy recovery, idempotent teardown, and
-  read-only verify-clean proofs where unknown or skipped checks are never clean.
+  Designs and verifies interrupted-deploy recovery, S3 bucket emptying before
+  delete-stack, SIGINT trapping, AWS account ID redaction, repeat idempotent
+  teardown, and read-only verify-clean proofs where unknown is never clean.
   Use when hardening deploy.py, destroy.py, verify_clean.py, or run.py, or
-  writing offline stub-AWS teardown tests.
+  writing offline stub-AWS teardown tests. Do not use for IAM or CFN syntax
+  linting (use aws-cfn-schema-architect).
 ---
 
-# AWS Teardown Verifier
+# AWS Teardown & Clean-Receipt Verifier
 
-Use this skill to eliminate orphan-resource paths and false-clean receipts without spending AWS money.
+Eliminate orphan-resource paths and false-clean receipts using deterministic offline stub-AWS tests (`$0.00` spend).
 
 ## Non-Negotiable Teardown Invariants
 
-1. **Write inventory before waiting:** `deploy.py` MUST persist a minimal inventory (`run_id`, `stack_name`, `stack_id`, `region`, `status: "CREATING"`) immediately after `create-stack` returns, before `wait stack-create-complete`.
-2. **Destroy works without local inventory:** `destroy.py --run-id <id>` MUST fall back to `cloudformation describe-stacks --stack-name <deterministic_name>` when `.runs/<id>.inventory.json` is missing, and delete stacks in any non-deleted state including `ROLLBACK_COMPLETE` and `ROLLBACK_FAILED`.
-3. **Unknown is NEVER clean:**
-   - Every check produces one of three states: `absent`, `present`, or `unknown`.
-   - `AccessDeniedException`, timeouts, or missing stack outputs produce `unknown` (never skipped, never `absent`).
-   - `clean` is `True` if and only if `len(present) == 0`, `len(unknown) == 0`, and every expected resource check ran.
-4. **Always-destroy orchestration:** `run.py` wraps deploy + validate in `try / finally` and traps `SIGINT` / `SIGTERM` so Ctrl-C still invokes destroy and writes a redacted receipt.
+1. **Early inventory before waiting:** `deploy_cfn_stack` writes minimal `.runs/<id>.inventory.json` immediately after `create-stack` / `update-stack` returns, before `wait stack-create-complete`.
+2. **S3 bucket emptying & fallback destroy:** `destroy_cfn_stack` empties owned stack S3 buckets before `delete-stack`, falls back to CloudFormation stack discovery when local inventory is absent, and deletes `ROLLBACK_COMPLETE` / `ROLLBACK_FAILED` stacks cleanly across repeat runs without touching unowned resources.
+3. **3-valued `classify_teardown` (`unknown != clean`):** Every resource check returns `absent`, `present`, or `unknown`. Any `AccessDeniedException`, timeout, or missing expected check sets `clean: false`.
+4. **Unconditional teardown runner (`run.py` / `tools/lab_ctl.py run`):** Wraps deploy + validate in `try / finally`, traps `SIGINT` / `SIGTERM`, runs `destroy` + read-only `verify_clean`, and redacts all 12-digit AWS account IDs (ARN, JSON, colon, and free-text `"account <12-digits>"`).
 
-## Offline Verification Pattern
+## Reference & Verification Suite
 
-Test all failure modes with zero AWS spend using a fake `aws` executable on `PATH` (or monkeypatched runner):
-- Failed `stack-create-complete` (`ROLLBACK_COMPLETE`) followed by `destroy.py`
-- Missing `.runs/<id>.inventory.json` with an existing stack -> must call `delete-stack`
-- Empty `outputs` in inventory -> `clean` MUST be `False`
-- `AccessDeniedException` on log group delete or recheck -> `clean` MUST be `False`
-- `ResourceStatus: DELETE_SKIPPED` in `list-stack-resources` -> `clean` MUST be `False`
-- `SIGINT` after `create-stack` in `run.py` -> must still execute `delete-stack` and verify-clean
+- Read [references/known-bad-teardown-matrix.md](references/known-bad-teardown-matrix.md) for the exact 7 failure-mode fixtures every teardown suite must reject.
+- Run offline qualification tests:
+  ```bash
+  pytest labs/agentcore/tests/test_qualification_offline.py labs/agentcore-member-services/tests/test_hardening_offline.py -v
+  ```

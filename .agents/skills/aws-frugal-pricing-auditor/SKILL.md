@@ -1,35 +1,37 @@
 ---
 name: aws-frugal-pricing-auditor
 description: >-
-  Audits AWS lab price cards for dated list prices, single-source consistency,
-  zero free-tier assumptions, and low idle/single-run spend. Use when updating
-  pricing estimates, reviewing manifests and plan.py output, or checking live
-  AWS public bulk price lists without AWS credentials.
+  Audits AWS lab price cards, multi-meter pricing/us-west-2.json accuracy,
+  billable CloudFormation resource cost model coverage, price freshness drift,
+  and scale TCO comparisons with zero AWS credentials. Use when adding or
+  updating plan.py price cards, checking pricing/us-west-2.json, verifying
+  every billable resource is modeled with zero free-tier claims, or running
+  pricing-audit and price-drift. Do not use for IAM or security checks (use
+  aws-well-architected-architect).
 ---
 
-# AWS Frugal Pricing Auditor
+# AWS Frugal Pricing & FinOps Auditor
 
-Use this skill to enforce the pricing contract in `docs/LIFECYCLE.md` across every lab.
+Enforce honest, dated, single-source list-price estimates across every lab and verify every billable CloudFormation resource is modeled.
 
-## Rules from `docs/LIFECYCLE.md`
+## Deterministic Workflow ($0.00 AWS Spend)
 
-1. **Three explicit scopes:** Every price card must report:
-   - `single_run` (line items + `total_estimate_usd`)
-   - `idle_day` (deployed but unused)
-   - `persistent_charges_if_not_destroyed`
-2. **No free-tier or credit assumptions:** Never claim "$0 via free tier", "0-cost at 1 demo user", or "free with credits". Always state list price before any free tier or credits.
-3. **Single source of truth:** Derive `excluded_by_default` directly from `manifest.json["frugal_defaults"]` so `plan.py`, `manifest.json`, and `README.md` can never contradict each other.
-4. **Honest measurement labels:** Keep `measured: false` (`estimate_unmeasured`) until reconciled against an actual AWS billing statement.
+1. **Audit line-item math, target caps, and zero free-tier wording across all 15 labs:**
+   ```bash
+   python tools/aws_research.py pricing-audit
+   ```
+2. **Check `pricing/us-west-2.json` snapshot freshness (<= 30 days) and lab alignment:**
+   ```bash
+   python tools/aws_research.py price-drift --live-index
+   ```
+3. **Verify 100% template-to-cost-model resource coverage (Rule 12):**
+   ```bash
+   python tools/policy_gate.py --strict
+   ```
+   Every billable `AWS::*` resource deployed in `infra/template.yaml` must map to a `pricing/us-west-2.json` entry and appear in `plan.py` `price_card.single_run` (and never appear in `excluded_by_default`).
+4. **Run scale TCO tradeoffs (1k to 10M req/mo):**
+   Use MCP tool `aws_waf_tco_advisor` or `POST /api/tco` on `make serve-catalog`.
 
-## Commands
+## Progressive Disclosure References
 
-```bash
-# Audit all labs' plan.py price cards and README prose
-python tools/aws_research.py pricing-audit
-
-# Query public AWS Bulk Price List offer URLs (no AWS account required)
-python tools/aws_research.py pricing-fetch --service Bedrock
-python tools/aws_research.py pricing-fetch --service S3
-```
-
-If the `aws-pricing-mcp-server` MCP tool is available, cross-check per-unit prices for `us-west-2` and record the review date in `manifest.json["price_snapshot_date"]`.
+- Read [references/pricing-rules.md](references/pricing-rules.md) when adding a new AWS service SKU to `pricing/us-west-2.json` or reconciling multi-meter pricing (Bedrock tokens, AgentCore vCPU + GB-hr memory, S3 Vectors 3-meter, Clean Rooms 32-CRPU floor).

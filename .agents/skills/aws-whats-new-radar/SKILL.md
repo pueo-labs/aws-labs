@@ -1,45 +1,39 @@
 ---
 name: aws-whats-new-radar
 description: >-
-  Scans recent AWS What's New announcements and CloudFormation resource schemas
-  to identify new AWS Data and AI capabilities worth building into frugal labs.
-  Use when asked to research the latest AWS services, check new AWS launches,
-  update the aws-labs roadmap, or triage which announcements earn a prototype.
+  Scans live AWS What's New Data and AI announcements and diffs bundled
+  cfn-lint CloudFormation schemas against existing labs to surface net-new
+  frugal lab candidates. Use when asked to research the latest AWS Data or AI
+  launches, run a radar diff, or update docs/AWS_RADAR.md and ROADMAP.md.
+  Do not use for deep API reference or regional availability lookups (use
+  aws-docs-researcher) or Well-Architected reviews (use
+  aws-well-architected-architect).
 ---
 
-# AWS What's New Radar
+# AWS What's New & CFN Coverage Radar
 
-Use this skill to keep `pueo-labs/aws-labs` focused on genuinely new, high-leverage AWS Data and AI services without mirroring every announcement blindly.
+Keep `pueo-labs/aws-labs` ahead of genuinely new AWS Data and AI launches while filtering out marketing noise and always-on minimum-spend traps.
 
-## Workflow
+## Deterministic Workflow ($0.00 AWS Spend)
 
-1. **Pull recent Data & AI launches (zero AWS credentials):**
+1. **Pull live public AWS What's New Data & AI RSS launches:**
    ```bash
    python tools/aws_research.py whats-new --topic data-ai --limit 25
    ```
-   When offline or running deterministic tests, pass `--offline-xml <fixture.xml>`.
-   If the `aws-knowledge-mcp-server` MCP server is connected, supplement RSS summaries with official documentation pages and regional availability tables.
-
-2. **Check CloudFormation IaC readiness locally:**
-   Never recommend a service for an IaC lab without checking whether native CloudFormation resource schemas exist in `cfn-lint`:
+   Pass `--offline-xml <fixture.xml>` for deterministic offline tests.
+2. **Diff `cfn-lint` flagship Data & AI resource types against existing labs:**
    ```bash
-   python tools/aws_research.py cfn-schema --search AWS::Bedrock
-   python tools/aws_research.py cfn-schema --search AWS::S3Vectors
-   python tools/aws_research.py cfn-schema --search AWS::S3Tables
-   python tools/aws_research.py cfn-schema --search AWS::DSQL
+   python tools/aws_research.py radar-diff --markdown-out /tmp/cfn-coverage.md
    ```
+   This surfaces net-new `AWS::Bedrock::*`, `AWS::BedrockAgentCore::*`, `AWS::S3Tables::*`, `AWS::S3Vectors::*`, `AWS::DSQL::*`, and `AWS::CleanRooms::*` types not yet covered in `labs/`.
+3. **Verify regional availability & SDK wire shapes before proposing a lab:**
+   ```bash
+   python tools/aws_docs.py regional-matrix <AWS::Service::Resource>
+   python tools/aws_docs.py api-ref <service> --search <keyword>
+   ```
+4. **Apply the Frugality & Signal Gate:**
+   Read [references/triage-criteria.md](references/triage-criteria.md) when deciding between `deployable-lab` vs `docs-only-watching`.
 
-3. **Apply the Frugality & Signal Gate:**
-   A service qualifies for a deployable prototype lab only if:
-   - It introduces a distinct capability (not a minor SDK parameter tweak).
-   - It can run on **pay-per-use / serverless pricing** with near-`$0.00/day` idle cost when stopped or destroyed.
-   - Its core claim can be demonstrated with a **positive control + deliberate negative control** using 100% synthetic industry data.
-   - Always-on minimum-spend services (NAT Gateways, provisioned throughput, idle OpenSearch OCU floors, large cluster minimums) belong under **Watching / Docs-only**, not default deployable stacks.
+## Automated Weekly Cadence
 
-4. **Output format:**
-   Produce a dated table with:
-   - Service & Launch Date
-   - CloudFormation Resource Types (`verified` vs `custom-resource-only`)
-   - Plausible Fictional Industry Scenario
-   - Frugality Verdict (`deployable-lab` vs `docs-only-watching`)
-   - Exact Official Doc URLs
+`.github/workflows/aws-radar.yml` runs every Monday at 14:00 UTC (`$0` AWS credentials) and syncs a single pinned GitHub Radar Digest issue.

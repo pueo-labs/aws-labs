@@ -1,7 +1,7 @@
 {
   "name": "aws-labs-research",
-  "version": "1.0.0",
-  "description": "Zero-spend AWS Data & AI research, CloudFormation schema verification, frugal pricing auditing, lab scaffolding, and teardown verification plugin for pueo-labs/aws-labs.",
+  "version": "2.0.0",
+  "description": "Zero-spend AWS docs & API lookup, Well-Architected 6-pillar review + 14-rule WAF SARIF gate, What's New radar diff, CloudFormation schema verification, FinOps TCO modeling, lab scaffolding, and teardown verification plugin for pueo-labs/aws-labs.",
   "author": {
     "name": "pueo-labs"
   },
@@ -9,14 +9,19 @@
   "license": "MIT",
   "keywords": [
     "aws",
+    "well-architected",
+    "aws-docs",
     "cloudformation",
     "bedrock",
     "agentcore",
     "s3-vectors",
     "s3-tables",
+    "s3-metadata",
     "aurora-dsql",
     "iac",
     "finops",
+    "sarif",
+    "mcp",
     "agent-skills"
   ],
   "skills": "../.agents/skills/",

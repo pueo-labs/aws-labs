@@ -1,44 +1,39 @@
 ---
 name: aws-lab-scaffolder
 description: >-
-  Scaffolds and validates a new industry-grounded AWS Data and AI prototype lab
-  with CloudFormation IaC, synthetic fixtures, local offline validation engine,
-  plan/deploy/validate/destroy scripts, and catalog integration. Use when asked
-  to add a new AWS service prototype or reference lab to aws-labs.
+  Scaffolds, wires, and validates a complete industry-grounded AWS Data and AI
+  prototype lab with CloudFormation IaC, dual-mode boto3 handler, synthetic
+  fixtures, plan/deploy/validate/destroy scripts, Stubber wire tests, and
+  Studio/catalog registration. Use when asked to create a new lab under labs/
+  or prototype a new AWS service in aws-labs. Do not use for modifying an
+  existing template only (use aws-cfn-schema-architect).
 ---
 
 # AWS Lab Scaffolder
 
-Use this skill when building a new prototype lab under `labs/<slug>/`.
+Build a new self-contained, production-pilot-grade lab under `labs/<slug>/` that passes all CI gates on the first push.
 
-## Required Lab Layout
+## Step-by-Step Build Workflow ($0.00 AWS Spend)
 
-```text
-labs/<slug>/
-├── README.md                 # Scenario, architecture Mermaid diagram, tour, price card, lifecycle
-├── manifest.json             # Metadata, aws_services, industry, frugal_defaults, price_snapshot_date
-├── infra/
-│   └── template.yaml         # Schema-verified CloudFormation template (cfn-lint clean)
-├── src/                      # Real application / Lambda / policy / engine code
-├── fixtures/                 # 100% fictional synthetic industry data (zero real PII)
-├── scripts/
-│   ├── plan.py               # Dry-run plan + template sha256 + price card
-│   ├── deploy.py             # Sandbox-confirm + 12-digit allowlist + early inventory write
-│   ├── validate.py           # Strict --offline vs live mode; positive + negative controls
-│   └── destroy.py            # Stack fallback + unknown != clean verification
-└── tests/
-    └── test_lab.py           # Offline unit, template cfn-lint, mutant, and lifecycle tests
-```
-
-## Build & Verification Checklist
-
-1. Inspect schemas first with `python tools/aws_research.py cfn-schema <Type>`.
-2. Reuse `shared/aws_labs_core/` for lifecycle helpers, redaction, inventory writes, and `verify_clean` classification so every lab inherits hardened teardown and receipt semantics.
-3. Implement at least one **positive control** and one **deliberate negative control** in `src/` and `scripts/validate.py --offline`.
-4. Register the lab in `catalog/index.html` and `docs/LABS.md`.
-5. Run:
+1. **Research exact schemas & SDK wire shapes first:**
    ```bash
-   python tools/aws_research.py lab-audit --strict
-   python tools/aws_research.py pricing-audit
-   pytest -q
+   python tools/aws_research.py cfn-schema <AWS::Service::Resource> --full
+   python tools/aws_docs.py api-ref <service> <Operation>
+   python tools/aws_docs.py regional-matrix <AWS::Service::Resource>
+   ```
+2. **Generate a portable starter skeleton (zero hardcoded paths):**
+   ```bash
+   python tools/aws_research.py scaffold <slug> --title "<Title>" --industry "<Industry>"
+   ```
+3. **Implement dual-mode code & lifecycle scripts:**
+   - Reuse `shared/aws_labs_core/lab_cli.py` (`run_plan_cli`, `run_deploy_cli`, `run_validate_cli`, `run_destroy_cli`) and `shared/aws_labs_core/aws_client.py` (`default_boto_config()`).
+   - Include sibling Lambda zip fixture-path fallback (`parent.parent / "fixtures"` and `parent / "fixtures"`).
+   - Honor both `mode="offline"` and `force_offline=True`; set `EXECUTION_MODE: aws` in `infra/template.yaml`.
+   - Write at least one **positive control**, one **deliberate negative control**, and a real `botocore.stub.Stubber` wire-contract test in `tests/test_lab.py`.
+4. **Register the new lab across the repository:**
+   Read [references/registration-checklist.md](references/registration-checklist.md) for the exact files to update (`pricing/us-west-2.json`, `catalog/index.html`, `catalog/workbench.js`, `README.md`, `ROADMAP.md`, and `generate-matrix`).
+5. **Run all verification gates before committing:**
+   ```bash
+   python tools/aws_research.py generate-matrix --out docs/LAB_MATRIX.md
+   make test && make audit && make validate-all
    ```

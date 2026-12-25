@@ -1,40 +1,46 @@
 # AWS Labs Agent Instructions
 
-This repository (`pueo-labs/aws-labs`) is a curated, frugal, Infrastructure-as-Code library of research prototypes showcasing the latest AWS Data and AI services across realistic fictional industry scenarios.
+This repository (`pueo-labs/aws-labs`) is a curated, frugal, Well-Architected Infrastructure-as-Code library of 15 reference prototypes and pilot blueprints showcasing the latest AWS Data and AI services across realistic fictional industry scenarios.
 
 ## Non-Negotiable Principles
 
 1. **Zero AWS spend by default:** Never invoke paid AWS APIs, never assume AWS credentials exist, and never deploy live cloud infrastructure unless the human explicitly authorizes a sandbox run with `--sandbox-confirm yes-sandbox` and a 12-digit `--allowed-account-id`.
-2. **Schema-authentic IaC:** Never invent CloudFormation resource properties. Always verify every resource type and property against `cfn-lint` provider schemas using `python tools/aws_research.py cfn-schema <ResourceType>` and run `python -m cfnlint <template> --parameters ...` with zero errors and zero `W1031` naming warnings.
-3. **Honest evidence tiers:** Keep **planned**, **offline validated**, **live verified** (digest-bound with date/region/model), and **stale** strictly distinct. Simulated offline checks must never masquerade as live AWS results.
-4. **Frugal by design:** No NAT Gateways, no provisioned throughput, no always-on managed Memory, no continuous Evaluations, no VPC endpoints, and no free-tier or credit assumptions in price cards. Every price card must be dated and separate single-run, idle-day, and persistent charges.
-5. **Unconditional, verified teardown:** Write run inventory immediately after `create-stack` returns, fall back to CloudFormation stack discovery when local inventory is absent, delete stacks in any non-deleted state (including `ROLLBACK_COMPLETE` / `ROLLBACK_FAILED`), and treat any failed or unknown check as **not clean** (`clean: false`).
+2. **Schema-authentic & WAF-hardened IaC:** Never invent CloudFormation resource properties or boto3 parameters. Always verify schemas with `python tools/aws_research.py cfn-schema <ResourceType>` and `python tools/aws_docs.py api-ref <service> <Operation>`, lint with `cfnlint.runner.main` (zero `E3001`/`E3006` exemptions, `W1031` enforced), and pass all 14 rules in `python tools/policy_gate.py --strict --sarif <out>`.
+3. **Honest digest-bound evidence tiers:** Keep **planned**, **offline validated**, **live verified** (digest-bound with date/region/model), and **stale** strictly distinct (`python tools/aws_research.py claim-audit`).
+4. **Frugal by design:** Zero NAT Gateways, zero provisioned capacity, zero managed AgentCore Memory, zero continuous Evaluations, TLS-only S3 buckets (`BucketOwnerEnforced` + 1-day expiry), native Lambda JSON logging + X-Ray `PassThrough`, and zero free-tier assumptions in price cards.
+5. **Unconditional, verified teardown:** Write early inventory before CloudFormation waits, empty stack S3 buckets before `delete-stack`, delete `ROLLBACK_COMPLETE`/`ROLLBACK_FAILED` stacks idempotently, redact 12-digit account IDs, and treat any `unknown` or skipped check as **not clean** (`clean: false`).
 6. **Clean prose and privacy:** Use 100% fictional synthetic fixtures. Never commit AWS account IDs, credentials, passwords, or raw logs. Avoid em-dashes and en-dashes in templates and documentation.
 
-## Available Agent Skills (`.agents/skills/`)
+## Available Agent Skills (`.agents/skills/` - 7 Progressive-Disclosure Skills)
 
-- `aws-whats-new-radar`: Scan AWS What's New launches for Data & AI services, filter noise, and evaluate whether a capability warrants a new frugal lab.
-- `aws-cfn-schema-architect`: Inspect exact `cfn-lint` schemas and author least-privilege, parameter-validated CloudFormation templates.
-- `aws-frugal-pricing-auditor`: Audit dated list-price cards across labs, enforce single-source pricing, and catch free-tier assumptions or manifest drift.
-- `aws-lab-scaffolder`: Scaffold and validate a complete new industry lab with synthetic fixtures, offline validator, unit tests, and catalog entry.
-- `aws-teardown-verifier`: Design and verify interrupted-deploy recovery, idempotent destroy, and read-only `verify_clean` proofs.
+- `aws-docs-researcher`: Look up official AWS documentation, exact `botocore` API reference shapes/limits, and multi-Region CloudFormation resource availability (`tools/aws_docs.py` + `aws-knowledge-mcp-server`).
+- `aws-well-architected-architect`: Run 6-pillar AWS Well-Architected reviews, 14-rule Policy-as-Code + SARIF 2.1.0 gates, 4-lab Cedar formal proofs, and scale TCO tradeoff analysis (`tools/policy_gate.py`, `tools/prove_all_cedar.py`, `tools/lab_ctl.py`).
+- `aws-whats-new-radar`: Scan live AWS What's New Data & AI RSS launches and run `radar-diff` against `cfn-lint` schemas.
+- `aws-cfn-schema-architect`: Author and lint least-privilege, WAF-hardened CloudFormation templates with resolved parameters.
+- `aws-frugal-pricing-auditor`: Audit dated list-price cards, `pricing/us-west-2.json` multi-meter SKUs, and `price-drift` freshness.
+- `aws-lab-scaffolder`: Scaffold, wire, and register a complete new industry lab with dual-mode handlers, Stubber tests, and catalog/Studio integration.
+- `aws-teardown-verifier`: Design and test interrupted-deploy recovery, S3 emptying, repeat cleanup, and 3-valued `verify_clean` proofs.
 
-## Local Research & Validation Commands (Zero AWS Credentials)
+## Local Research & Verification Commands (`$0.00` AWS Spend)
 
 ```bash
-# Search CloudFormation resource schemas bundled in cfn-lint
-python tools/aws_research.py cfn-schema --search AWS::S3Vectors
-python tools/aws_research.py cfn-schema AWS::S3Vectors::Index --region us-west-2
+# Official AWS docs, API reference shapes, regional CFN matrix & 6-pillar WAF checklist
+python tools/aws_docs.py docs-search "well-architected"
+python tools/aws_docs.py api-ref s3tables PutRows
+python tools/aws_docs.py regional-matrix AWS::S3Vectors::Index
+python tools/aws_docs.py waf-checklist --pillar all
 
-# Scan latest AWS Data & AI announcements (public RSS, no AWS account)
+# CloudFormation schemas, live What's New RSS, coverage diff, price drift & claim integrity
+python tools/aws_research.py cfn-schema AWS::BedrockAgentCore::Runtime --region us-west-2
 python tools/aws_research.py whats-new --topic data-ai --limit 15
+python tools/aws_research.py radar-diff
+python tools/aws_research.py price-drift
+python tools/aws_research.py claim-audit
 
-# Audit all labs for manifest, pricing, cfn-lint, and hygiene compliance
-python tools/aws_research.py lab-audit --strict
-
-# Audit pricing cards across all labs
-python tools/aws_research.py pricing-audit
-
-# Run full repository offline test suite
+# Full WAF Policy-as-Code (+ SARIF 2.1.0), 4-lab Cedar proofs, 15-lab suite & MCP server
+python tools/policy_gate.py --strict --sarif /tmp/aws-labs-waf.sarif
+python tools/prove_all_cedar.py
+python tools/lab_ctl.py validate-all --run-id AgentCheck01
+python tools/aws_labs_mcp.py
 pytest -q
 ```

@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0.0",
+  "standard": "agentskills.io progressive disclosure + selection & execution evals",
+  "skills": [
+    {
+      "name": "aws-docs-researcher",
+      "required_references": ["references/mcp-and-offline-fallback.md"],
+      "backing_command": ["tools/aws_docs.py", "regional-matrix", "AWS::S3Vectors::Index"],
+      "should_trigger": [
+        "Look up the official AWS docs and boto3 API limits for s3tables PutRows",
+        "Check whether AWS::S3Vectors::Index is available in eu-west-1 and ap-northeast-1",
+        "Verify the exact InvokeAgentRuntime API reference parameters and official AWS documentation URL"
+      ],
+      "should_not_trigger": [
+        "Scan this week's AWS What's New RSS marketing announcements",
+        "Fix a cfn-lint W1031 error in infra/template.yaml"
+      ]
+    },
+    {
+      "name": "aws-well-architected-architect",
+      "required_references": ["references/waf-6-pillars-pilot-matrix.md"],
+      "backing_command": ["tools/aws_docs.py", "waf-checklist", "--pillar", "security"],
+      "should_trigger": [
+        "Run an AWS Well-Architected 6-pillar review and harden our prototype into a production pilot",
+        "Compare monthly TCO of S3 Vectors vs OpenSearch Serverless at 1M requests per month",
+        "Check our architectures against Well-Architected best practices and emit SARIF security findings"
+      ],
+      "should_not_trigger": [
+        "Look up the boto3 PutRows payload size limit",
+        "Scaffold a brand new folder under labs/ with fixtures"
+      ]
+    },
+    {
+      "name": "aws-whats-new-radar",
+      "required_references": ["references/triage-criteria.md"],
+      "backing_command": ["tools/aws_research.py", "radar-diff"],
+      "should_trigger": [
+        "Scan the latest AWS What's New Data and AI launches and update docs/AWS_RADAR.md",
+        "Run radar-diff to see which new CloudFormation Data and AI types are not yet prototyped",
+        "Triage recent AWS announcements into deployable labs vs docs-only watching"
+      ],
+      "should_not_trigger": [
+        "Check regional availability of AWS::DSQL::Cluster across four regions",
+        "Audit DynamoDB PAY_PER_REQUEST pricing estimates"
+      ]
+    },
+    {
+      "name": "aws-cfn-schema-architect",
+      "required_references": ["references/template-invariants.md"],
+      "backing_command": ["tools/aws_research.py", "cfn-schema", "AWS::S3Vectors::Index"],
+      "should_trigger": [
+        "Inspect the exact cfn-lint schema for AWS::BedrockAgentCore::Runtime and edit infra/template.yaml",
+        "Fix cfn-lint W1031 parameter resolution warnings and add a TLS-only S3 BucketPolicy",
+        "Author a least-privilege CloudFormation IAM role with LoggingConfig JSON and TracingConfig"
+      ],
+      "should_not_trigger": [
+        "Run a 6-pillar Well-Architected TCO comparison across scale tiers",
+        "Test interrupted deploy recovery and verify_clean unknown handling"
+      ]
+    },
+    {
+      "name": "aws-frugal-pricing-auditor",
+      "required_references": ["references/pricing-rules.md"],
+      "backing_command": ["tools/aws_research.py", "price-drift"],
+      "should_trigger": [
+        "Audit plan.py price cards and check pricing/us-west-2.json for staleness or free-tier claims",
+        "Run pricing-audit and price-drift across all 15 labs",
+        "Verify every billable CloudFormation resource is accounted for in the cost model"
+      ],
+      "should_not_trigger": [
+        "Look up official AWS documentation for Lambda Durable Functions",
+        "Write a stub-AWS test for ROLLBACK_COMPLETE stack teardown"
+      ]
+    },
+    {
+      "name": "aws-lab-scaffolder",
+      "required_references": ["references/registration-checklist.md"],
+      "backing_command": ["tools/lab_ctl.py", "list"],
+      "should_trigger": [
+        "Scaffold a new industry lab under labs/ with synthetic fixtures, dual-mode handler, and Stubber tests",
+        "Create a brand new AWS Data and AI prototype lab and register it in workbench.js and LAB_MATRIX.md"
+      ],
+      "should_not_trigger": [
+        "Only fix an IAM policy inside an existing infra/template.yaml",
+        "Run verify_clean on a deleted CloudFormation stack"
+      ]
+    },
+    {
+      "name": "aws-teardown-verifier",
+      "required_references": ["references/known-bad-teardown-matrix.md"],
+      "backing_command": ["tools/aws_research.py", "claim-audit"],
+      "should_trigger": [
+        "Harden deploy.py, destroy.py, and verify_clean.py for interrupted-deploy recovery and repeat cleanup",
+        "Write offline stub-AWS teardown tests proving AccessDenied marks unknown and clean=false",
+        "Ensure run.py traps SIGINT, empties S3 buckets before delete-stack, and redacts account IDs"
+      ],
+      "should_not_trigger": [
+        "Search AWS What's New RSS announcements for new Bedrock launches",
+        "Check CloudFormation schema properties for AWS::S3Tables::Table"
+      ]
+    }
+  ]
+}

@@ -40,7 +40,7 @@ class RepoIntegrityTests(unittest.TestCase):
 
     def test_agent_skills_valid_frontmatter(self) -> None:
         skill_dirs = sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir())
-        self.assertEqual(len(skill_dirs), 5)
+        self.assertGreaterEqual(len(skill_dirs), 7)
         for sdir in skill_dirs:
             skill_md = sdir / "SKILL.md"
             self.assertTrue(skill_md.exists(), f"Missing SKILL.md in {sdir}")
