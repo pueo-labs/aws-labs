@@ -2,4 +2,4 @@
 cfn-lint>=1.64.0
 PyYAML>=6.0
 boto3>=1.35.0
-cedarpy>=4.12.0
+cedarpy>=4.12.3
