@@ -1,0 +1,29 @@
+[
+  {
+    "event_id": "CDC-001",
+    "op": "INSERT",
+    "account_hash": "acct_alpha_01",
+    "counterparty_hash": "acct_beta_02",
+    "symbol": "SYNTH",
+    "side": "BUY",
+    "notional_usd": 12500.0
+  },
+  {
+    "event_id": "CDC-002",
+    "op": "INSERT",
+    "account_hash": "acct_wash_99",
+    "counterparty_hash": "acct_wash_99",
+    "symbol": "SYNTH",
+    "side": "BUY",
+    "notional_usd": 98000.0
+  },
+  {
+    "event_id": "CDC-003",
+    "op": "CORRUPT",
+    "account_hash": "",
+    "counterparty_hash": "acct_beta_02",
+    "symbol": "SYNTH",
+    "side": "SELL",
+    "notional_usd": -500.0
+  }
+]

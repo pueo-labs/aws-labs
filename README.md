@@ -2,7 +2,7 @@
 
 [![Offline CI (Zero AWS Credentials)](https://github.com/pueo-labs/aws-labs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pueo-labs/aws-labs/actions/workflows/ci.yml)
 [![Weekly AWS Data & AI Radar](https://github.com/pueo-labs/aws-labs/actions/workflows/aws-radar.yml/badge.svg)](https://github.com/pueo-labs/aws-labs/actions/workflows/aws-radar.yml)
-![Labs](https://img.shields.io/badge/reference_labs-15_prototypes_%26_blueprints-0f6b5c)
+![Labs](https://img.shields.io/badge/reference_labs-20_prototypes_%26_blueprints-0f6b5c)
 ![WAF Gate](https://img.shields.io/badge/WAF_policy_gate-14_rules_%2B_SARIF_2.1.0-1f6feb)
 ![Offline Spend](https://img.shields.io/badge/offline_AWS_spend-%240.00-2da44e)
 
@@ -35,8 +35,8 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 
 ## Why This Library Exists
 
-- **Current AWS Data & AI primitives, not stale boilerplate:** Covers Amazon Bedrock AgentCore (`Runtime`, `Harness`, `Gateway`, Cedar `Policy`, `CodeInterpreterCustom`, `Evaluator`), Amazon S3 Vectors, Amazon S3 Tables (`PutRows` Iceberg streaming), Amazon S3 Metadata V2, Amazon Aurora DSQL, Bedrock Automated Reasoning, Bedrock Data Automation, Intelligent Prompt Routing, Bedrock Flows, AWS Lambda Durable Functions, and AWS Clean Rooms Differential Privacy.
-- **Verified at five independent offline layers (`$0.00` spend):** Strict `cfn-lint 1.64.0 --parameters` (zero schema exemptions), `botocore 1.45.8` `Stubber` wire-contract tests, `moto` local AWS emulation, `cedarpy` formal policy equivalence proofs across all 4 Cedar-governed labs, and a **56-vector Adversarial Red-Team & Chaos Suite** (`tools/redteam_suite.py`).
+- **Current AWS Data & AI primitives (as of 12-2026), not stale boilerplate:** Covers Amazon Bedrock AgentCore (`Runtime`, `RuntimeEndpoint`, `Harness`, `Gateway`, `GatewayRateLimit`, `WorkloadIdentity`, Cedar `Policy`, `BrowserCustom`, `CodeInterpreterCustom`, `Evaluator`, `OnlineEvaluationConfig`), Amazon Bedrock Knowledge Bases on `S3_VECTORS` + `EnforcedGuardrailConfiguration`, Amazon S3 Vectors, Amazon S3 Tables (`PutRows` + `TableBucketPolicy`/`TablePolicy`), Amazon S3 Metadata V2, Amazon Aurora DSQL + `AWS::DSQL::Stream` CDC, AWS Entity Resolution (`SchemaMapping` + `MatchingWorkflow`), Bedrock Automated Reasoning, Data Automation, Intelligent Prompt Routing, Flows, AWS Lambda Durable Functions, and AWS Clean Rooms Differential Privacy.
+- **Verified at five independent offline layers (`$0.00` spend):** Strict `cfn-lint 1.64.0 --parameters` (zero schema exemptions), our **First-Try CFN Deployability Auditor** (`tools/cfn_deployability_audit.py` across all 23 templates), `botocore 1.45.8` `Stubber` wire-contract tests, `moto` local AWS emulation, `cedarpy` formal policy equivalence proofs across all **5 Cedar-governed labs**, and a **68-vector Adversarial Red-Team & Chaos Suite** (`tools/redteam_suite.py`).
 - **Production-pilot Well-Architected guardrails:** Enforces 14 automated security, IAM, reliability, observability, and FinOps rules (TLS-only S3 bucket policies, native Lambda JSON logging + X-Ray tracing, zero NAT Gateways, zero provisioned idle compute, and strict template-to-cost-model resource coverage) with SARIF 2.1.0 export, live CloudFormation dependency graph inspection (`tools/cfn_graph.py`), and a Guided AWS Architecture Decision Advisor (`tools/architecture_advisor.py`).
 - **Self-updating agentic research workflow:** Ships a runnable **13-tool zero-credential stdio MCP server** (`tools/aws_labs_mcp.py`), **7 progressive-disclosure Agent Skills** (`.agents/skills/` covering AWS Docs & Regional Availability, 6-Pillar Well-Architected Reviews, What's New Radar, CFN Schemas, FinOps Pricing, Lab Scaffolding, and Teardown Proofs with references & CI evals), Claude Code & Antigravity `v2.0.0` plugins, a 1-click `.devcontainer/` setup, a manual GitHub Pages workflow, and a weekly automated AWS Data & AI Radar workflow.
 
@@ -62,7 +62,7 @@ Try the universal 1-touch bounded offline runner on any lab:
 
 ---
 
-## Reference Library (15 Labs & Pilot Blueprints)
+## Reference Library (20 Labs & Pilot Blueprints)
 
 | # | Lab | Industry Scenario | Latest AWS Services (CloudFormation) | Evidence Tier | Est. Run / Idle* |
 | --- | --- | --- | --- | --- | --- |
@@ -81,6 +81,11 @@ Try the universal 1-touch bounded offline runner on any lab:
 | 13 | [bedrock-data-automation](labs/bedrock-data-automation/README.md) | Manufacturing QA & Property Claims | `AWS::Bedrock::Blueprint`, `DataAutomationProject`, confidence-gated Lambda + DynamoDB On-Demand | Offline validated (`2026-12-24`) | ~$0.045 / $0.00 |
 | 14 | [bedrock-intelligent-routing](labs/bedrock-intelligent-routing/README.md) | B2B SaaS Support & AI FinOps | `AWS::Bedrock::IntelligentPromptRouter`, `ApplicationInferenceProfile`, `Prompt` / `PromptVersion` | Offline validated (`2026-12-24`) | ~$0.008 / $0.00 |
 | 15 | [bedrock-flows-orchestration](labs/bedrock-flows-orchestration/README.md) | Energy Grid & Renewable Dispatch | `AWS::Bedrock::Flow`, `FlowVersion`, `FlowAlias`, `Guardrail`, Lambda telemetry node | Offline validated (`2026-12-24`) | ~$0.005 / $0.00 |
+| 16 | [bedrock-kb-s3vectors](labs/bedrock-kb-s3vectors/README.md) | Legal & Regulatory Compliance Intelligence | `AWS::Bedrock::KnowledgeBase` (`StorageConfiguration.Type: S3_VECTORS`), `DataSource` (`DELETE`), `EnforcedGuardrailConfiguration` | Offline validated (`2026-12-25`) | ~$0.010 / $0.00 |
+| 17 | [dsql-cdc-iceberg-stream](labs/dsql-cdc-iceberg-stream/README.md) | Capital Markets Trade Surveillance & Risk | `AWS::DSQL::Cluster` + `AWS::DSQL::Stream` (JSON CDC), `Kinesis` (`ON_DEMAND`), `S3Tables` `TableBucketPolicy`/`TablePolicy` + `PutRows` | Offline validated (`2026-12-25`) | ~$0.050 / $0.00* |
+| 18 | [agentcore-browser-online-eval](labs/agentcore-browser-online-eval/README.md) | E-Commerce & Travel Supplier Compliance | `AWS::BedrockAgentCore::BrowserCustom` (`BrowserSigning` + S3 recording), `Evaluator`, `OnlineEvaluationConfig` | Offline validated (`2026-12-25`) | ~$0.016 / $0.00 |
+| 19 | [agentcore-gateway-traffic-governance](labs/agentcore-gateway-traffic-governance/README.md) | Telecom & Multi-Tenant B2B AI Platform | `AWS::BedrockAgentCore::RuntimeEndpoint`, `WorkloadIdentity`, `GatewayRateLimit` (RPM/TPM), Cedar `Policy` (`ENFORCE`) | Offline validated (`2026-12-25`) | ~$0.014 / $0.00 |
+| 20 | [entity-resolution-patient-dedup](labs/entity-resolution-patient-dedup/README.md) | Healthcare Interoperability & Master Patient Index | `AWS::EntityResolution::SchemaMapping` (Hashed PII), `MatchingWorkflow` (`RULE_MATCHING`), Glue Table, `S3Tables` Policy | Offline validated (`2026-12-25`) | ~$0.009 / $0.00 |
 
 *\*All price figures are unmeasured list-price estimates dated `2026-12-24` before any free tier or promotional credits. Full digest-bound matrix in [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md).*
 

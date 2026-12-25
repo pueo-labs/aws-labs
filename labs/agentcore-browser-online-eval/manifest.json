@@ -1,0 +1,39 @@
+{
+  "slug": "agentcore-browser-online-eval",
+  "title": "AgentCore Managed Browser + Continuous Online Evaluation",
+  "version": "0.1.0",
+  "industry": "E-Commerce & Travel Supplier Compliance Verification",
+  "aws_services": [
+    "Amazon Bedrock AgentCore BrowserCustom (Web Bot Auth BrowserSigning + RecordingConfig)",
+    "Amazon Bedrock AgentCore OnlineEvaluationConfig (continuous trace sampling -> CloudWatch)",
+    "Amazon Bedrock AgentCore Evaluator (CodeBased Lambda compliance rubric)",
+    "Amazon S3 (TLS-only 1-day recording bucket) & AWS Lambda (JSON logging + X-Ray)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Halcyon Synthetic Travel Ops / Signed Headless Fare Compliance Auditing with Continuous Online Evaluation",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.14,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": true,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-browsercustom.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-onlineevaluationconfig.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-evaluator.html",
+    "https://aws.amazon.com/bedrock/agentcore/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated against real cfn-lint 1.64.0 schemas, botocore 1.45.8 Stubber wire contracts (bedrock-agentcore browser + evaluate), and local fare-audit rubric engine; zero AWS spend incurred."
+  ]
+}

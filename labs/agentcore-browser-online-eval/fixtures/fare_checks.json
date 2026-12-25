@@ -1,0 +1,26 @@
+[
+  {
+    "case_id": "FARE-OK-01",
+    "supplier_domain": "fares.halcyon-synthetic.example",
+    "web_bot_auth_signed": true,
+    "advertised_total_usd": 318.0,
+    "checkout_total_usd": 318.0,
+    "hidden_fee_usd": 0.0
+  },
+  {
+    "case_id": "FARE-DRIP-02",
+    "supplier_domain": "fares.halcyon-synthetic.example",
+    "web_bot_auth_signed": true,
+    "advertised_total_usd": 318.0,
+    "checkout_total_usd": 392.0,
+    "hidden_fee_usd": 74.0
+  },
+  {
+    "case_id": "FARE-PHISH-03",
+    "supplier_domain": "untrusted-redirect.invalid",
+    "web_bot_auth_signed": false,
+    "advertised_total_usd": 199.0,
+    "checkout_total_usd": 199.0,
+    "hidden_fee_usd": 0.0
+  }
+]

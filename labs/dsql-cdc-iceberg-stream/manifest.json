@@ -1,0 +1,40 @@
+{
+  "slug": "dsql-cdc-iceberg-stream",
+  "title": "Aurora DSQL CDC Streams -> Kinesis ON_DEMAND -> S3 Tables PutRows",
+  "version": "0.1.0",
+  "industry": "Capital Markets Trade Surveillance & Real-Time Risk",
+  "aws_services": [
+    "Amazon Aurora DSQL (Cluster + AWS::DSQL::Stream CDC JSON)",
+    "Amazon Kinesis Data Streams (ON_DEMAND mode, KMS encrypted, 24h retention)",
+    "Amazon S3 Tables (TableBucket, TableBucketPolicy, Namespace, Iceberg Table, TablePolicy, PutRows)",
+    "AWS Lambda (EventSourceMapping CDC consumer with JSON logging + X-Ray PassThrough)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Vesper Synthetic Exchange / Real-Time Aurora DSQL Trade CDC into Policy-Governed Apache Iceberg Surveillance Tables",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.15,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": true,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-dsql-stream.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3tables-tablepolicy.html",
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-tables.html",
+    "https://aws.amazon.com/rds/aurora/dsql/pricing/",
+    "https://aws.amazon.com/kinesis/data-streams/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated against real cfn-lint 1.64.0 schemas, botocore 1.45.8 Stubber wire contracts (dsql + s3tables), and local wash-trade CDC surveillance engine; zero AWS spend incurred."
+  ]
+}

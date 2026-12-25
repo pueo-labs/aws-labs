@@ -172,7 +172,7 @@
       </a>
       <span class="proto-tag">Open-Source Prototype</span>
       <nav class="topbar-nav" aria-label="Primary navigation">
-        <a href="./index.html" class="active">Catalog (15)</a>
+        <a href="./index.html" class="active">Catalog (20)</a>
         <a href="./workbench.html">Workbench</a>
         <a href="../docs/WAF_EXPERT_REVIEW.md">WAF Review</a>
       </nav>
@@ -209,7 +209,7 @@
         <p>Frugal, schema-verified CloudFormation prototypes and composed pilot blueprints across realistic fictional industries. Validate architectures, positive/negative security controls, and TCO tradeoffs locally at $0.00 AWS spend before authorizing a sandbox deploy.</p>
       </div>
       <div class="hero-stats" aria-label="Library summary metrics">
-        <div class="stat-box"><strong>15</strong><span>Labs</span></div>
+        <div class="stat-box"><strong>20</strong><span>Labs</span></div>
         <div class="stat-box"><strong>14</strong><span>WAF Rules</span></div>
         <div class="stat-box"><strong>$0.00</strong><span>Offline Run</span></div>
       </div>
@@ -217,10 +217,10 @@
 
     <div class="toolbar">
       <div class="filters" role="group" aria-label="Filter labs by category">
-        <button type="button" class="active" data-cat="all">All (15)</button>
-        <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (6)</button>
-        <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (4)</button>
-        <button type="button" data-cat="data">AI-Native Storage &amp; Data (5)</button>
+        <button type="button" class="active" data-cat="all">All (20)</button>
+        <button type="button" data-cat="agentic">Agentic AI &amp; Blueprints (8)</button>
+        <button type="button" data-cat="bedrock">Bedrock Safety &amp; FinOps (5)</button>
+        <button type="button" data-cat="data">AI-Native Storage &amp; Data (7)</button>
       </div>
       <input type="search" id="cat-search" class="cat-search" placeholder="Search services, industries..." aria-label="Search labs" />
     </div>
@@ -300,6 +300,56 @@
           services: "AWS Lambda DurableConfig, Bedrock Nova Lite, DynamoDB On-Demand",
           cost: "~$0.004/run · $0.00/day idle",
           readme: "../labs/lambda-durable-agent/README.md"
+        },
+        {
+          slug: "agentcore-browser-online-eval",
+          title: "AgentCore Managed Browser + Continuous Online Evaluation",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-25)",
+          industry: "E-Commerce & Travel Supplier Compliance Verification",
+          services: "AgentCore BrowserCustom (BrowserSigning + S3 Recording), Evaluator, OnlineEvaluationConfig",
+          cost: "~$0.016/run · $0.00/day idle",
+          readme: "../labs/agentcore-browser-online-eval/README.md"
+        },
+        {
+          slug: "agentcore-gateway-traffic-governance",
+          title: "AgentCore Enterprise Gateway: Rate Limits, Workload Identity & Cedar",
+          cat: "agentic",
+          tier: "Offline validated (2026-12-25)",
+          industry: "Telecom & Multi-Tenant B2B AI Platform Engineering",
+          services: "AgentCore RuntimeEndpoint, WorkloadIdentity, GatewayRateLimit (RPM/TPM), Cedar Policy ENFORCE",
+          cost: "~$0.014/run · $0.00/day idle",
+          readme: "../labs/agentcore-gateway-traffic-governance/README.md"
+        },
+        {
+          slug: "bedrock-kb-s3vectors",
+          title: "Bedrock Knowledge Base on S3 Vectors + Enforced Guardrail",
+          cat: "bedrock",
+          tier: "Offline validated (2026-12-25)",
+          industry: "Legal & Regulatory Compliance Intelligence",
+          services: "Bedrock KnowledgeBase (Type=S3_VECTORS), DataSource (DELETE), EnforcedGuardrailConfiguration",
+          cost: "~$0.010/run · $0.00/day idle",
+          readme: "../labs/bedrock-kb-s3vectors/README.md"
+        },
+        {
+          slug: "dsql-cdc-iceberg-stream",
+          title: "Aurora DSQL CDC Streams -> Kinesis ON_DEMAND -> S3 Tables PutRows",
+          cat: "data",
+          tier: "Offline validated (2026-12-25)",
+          industry: "Capital Markets Trade Surveillance & Real-Time Risk",
+          services: "Aurora DSQL Cluster + AWS::DSQL::Stream, Kinesis ON_DEMAND, S3 Tables TableBucketPolicy/TablePolicy",
+          cost: "~$0.050/run · destroy stream after run",
+          readme: "../labs/dsql-cdc-iceberg-stream/README.md"
+        },
+        {
+          slug: "entity-resolution-patient-dedup",
+          title: "AWS Entity Resolution: Rule-Based Patient Dedup -> Governed S3 Tables",
+          cat: "data",
+          tier: "Offline validated (2026-12-25)",
+          industry: "Healthcare Interoperability & Master Patient Index",
+          services: "Entity Resolution SchemaMapping (Hashed PII) + MatchingWorkflow, Glue Table, S3 Tables Policy",
+          cost: "~$0.009/run · $0.00/day idle",
+          readme: "../labs/entity-resolution-patient-dedup/README.md"
         },
         {
           slug: "s3-vectors-rag",

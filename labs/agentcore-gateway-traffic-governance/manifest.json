@@ -1,0 +1,40 @@
+{
+  "slug": "agentcore-gateway-traffic-governance",
+  "title": "AgentCore Enterprise Gateway: Rate Limits, Workload Identity & Cedar",
+  "version": "0.1.0",
+  "industry": "Telecom & Multi-Tenant B2B AI Platform Engineering",
+  "aws_services": [
+    "Amazon Bedrock AgentCore Runtime + RuntimeEndpoint (versioned endpoint routing)",
+    "Amazon Bedrock AgentCore WorkloadIdentity (scoped agent workload identity)",
+    "Amazon Bedrock AgentCore Gateway + GatewayTarget + GatewayRateLimit (RPM/TPM per principal)",
+    "Amazon Bedrock AgentCore PolicyEngine + Cedar Policy (ENFORCE)",
+    "AWS Lambda (JSON logging + X-Ray PassThrough) & CloudWatch Logs (7-day retention)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Solari Synthetic Telecom / Multi-Tenant Agentic API Rate-Limiting, Workload Identity, and Cedar Tier Governance",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.14,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-gatewayratelimit.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-workloadidentity.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-bedrockagentcore-runtimeendpoint.html",
+    "https://aws.amazon.com/bedrock/agentcore/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated against real cfn-lint 1.64.0 schemas, cedarpy formal inline Cedar proofs, botocore 1.45.8 Stubber wire contracts, and local token-bucket rate limiter; zero AWS spend incurred."
+  ]
+}

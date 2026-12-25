@@ -1,0 +1,23 @@
+[
+  {
+    "record_id": "CLINIC-A-101",
+    "first_name": "Elena",
+    "last_name": "Vargas",
+    "email_sha256": "8c6976e5b5410415bde908bd4dee15df",
+    "dob": "1984-05-12"
+  },
+  {
+    "record_id": "CLINIC-B-209",
+    "first_name": "E.",
+    "last_name": "Vargas",
+    "email_sha256": "8c6976e5b5410415bde908bd4dee15df",
+    "dob": "1984-05-12"
+  },
+  {
+    "record_id": "CLINIC-C-305",
+    "first_name": "Elena",
+    "last_name": "Vargas",
+    "email_sha256": "f0e4c2f76c58916ec258f246851bea09",
+    "dob": "1991-11-03"
+  }
+]

@@ -149,4 +149,4 @@ def test_skill_execution_evals_and_ten_tool_mcp_server() -> None:
     assert tco_data["estimated_savings_pct"] > 90.0
     cedar_data = json.loads(by_id[6]["result"]["content"][0]["text"])
     assert cedar_data["data"]["all_verified"] is True
-    assert cedar_data["data"]["cedar_labs_proved"] == 4
+    assert cedar_data["data"]["cedar_labs_proved"] >= 5

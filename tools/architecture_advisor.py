@@ -39,13 +39,13 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
         ],
     },
     "rag_vector_search": {
-        "primary_lab": "s3-vectors-rag",
-        "supporting_labs": ["regulated-claims-copilot", "bedrock-intelligent-routing"],
+        "primary_lab": "bedrock-kb-s3vectors",
+        "supporting_labs": ["s3-vectors-rag", "regulated-claims-copilot", "bedrock-intelligent-routing"],
         "tco_pattern": "vector_rag",
         "recommended_stack": [
+            "Amazon Bedrock Knowledge Base (StorageConfiguration Type=S3_VECTORS) + DataSource (DELETE)",
+            "Amazon Bedrock EnforcedGuardrailConfiguration + Titan Embed v2",
             "Amazon S3 Vectors (VectorBucket + float32 cosine Index)",
-            "Amazon Bedrock Titan Embed v2",
-            "AWS Lambda (JSON logging + X-Ray PassThrough)",
         ],
         "why_not_alternatives": [
             {"alternative": "OpenSearch Serverless", "reason": "Best when you need sub-20ms high-QPS hybrid lexical+vector search at steady scale; otherwise its ~$350/mo 2-OCU floor wastes budget for bursty or pilot RAG."},
@@ -66,8 +66,8 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
         ],
     },
     "agentic_tool_governance": {
-        "primary_lab": "agentcore",
-        "supporting_labs": ["agentcore-member-services", "strands-agentcore-lakehouse", "agentcore-code-interpreter"],
+        "primary_lab": "agentcore-gateway-traffic-governance",
+        "supporting_labs": ["agentcore", "agentcore-member-services", "agentcore-browser-online-eval", "strands-agentcore-lakehouse"],
         "tco_pattern": "prompt_routing",
         "recommended_stack": [
             "Amazon Bedrock AgentCore Runtime / Harness (Memory disabled by default)",
@@ -81,7 +81,7 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
     },
     "serverless_ledger_sql": {
         "primary_lab": "aurora-dsql-ledger",
-        "supporting_labs": ["regulated-claims-copilot"],
+        "supporting_labs": ["dsql-cdc-iceberg-stream", "regulated-claims-copilot"],
         "tco_pattern": "serverless_sql",
         "recommended_stack": [
             "Amazon Aurora DSQL (serverless active-active PostgreSQL-compatible, IAM SigV4 auth only)",
@@ -94,7 +94,7 @@ DECISION_PATTERNS: dict[str, dict[str, Any]] = {
     },
     "data_governance_pii": {
         "primary_lab": "s3-metadata-governance",
-        "supporting_labs": ["clean-rooms-privacy-analytics"],
+        "supporting_labs": ["entity-resolution-patient-dedup", "clean-rooms-privacy-analytics"],
         "tco_pattern": "iceberg_lakehouse",
         "recommended_stack": [
             "Amazon S3 Metadata V2 (AWS-managed Journal + Inventory Iceberg tables)",

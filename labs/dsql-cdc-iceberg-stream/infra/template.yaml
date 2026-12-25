@@ -1,0 +1,261 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-labs / dsql-cdc-iceberg-stream (v0.1.0): Amazon Aurora DSQL CDC Stream
+  (AWS::DSQL::Stream) -> Kinesis Data Streams (ON_DEMAND) -> Lambda EventSourceMapping
+  -> Amazon S3 Tables (PutRows) with TableBucketPolicy and TablePolicy. Synthetic fixtures only.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,18}$"
+    Default: "DsqlCdc01"
+  BucketSuffix:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,16}$"
+    Default: "dsqlcdc01"
+  RegionPin:
+    Type: String
+    Default: "us-west-2"
+    AllowedValues: ["us-west-2", "us-east-1"]
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+
+Rules:
+  AssertRegionPin:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", !Ref RegionPin]
+        AssertDescription: "Stack region must match RegionPin."
+      - Assert: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+        AssertDescription: "Explicit sandbox confirmation required."
+
+Resources:
+  TradeLedgerCluster:
+    Type: AWS::DSQL::Cluster
+    Properties:
+      DeletionProtectionEnabled: false
+      Tags:
+        - Key: Project
+          Value: aws-labs
+        - Key: RunId
+          Value: !Ref RunId
+
+  CdcKinesisStream:
+    Type: AWS::Kinesis::Stream
+    Properties:
+      Name: !Sub "awslabs-dsql-cdc-${RunId}"
+      RetentionPeriodHours: 24
+      StreamModeDetails:
+        StreamMode: ON_DEMAND
+      StreamEncryption:
+        EncryptionType: KMS
+        KeyId: alias/aws/kinesis
+
+  DsqlStreamWriterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: dsql.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: DsqlStreamToKinesisLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - kinesis:PutRecord
+                  - kinesis:PutRecords
+                  - kinesis:DescribeStreamSummary
+                Resource: !GetAtt CdcKinesisStream.Arn
+
+  TradeLedgerCdcStream:
+    Type: AWS::DSQL::Stream
+    Properties:
+      ClusterIdentifier: !GetAtt TradeLedgerCluster.Identifier
+      Format: JSON
+      Ordering: UNORDERED
+      TargetDefinition:
+        Kinesis:
+          StreamArn: !GetAtt CdcKinesisStream.Arn
+          RoleArn: !GetAtt DsqlStreamWriterRole.Arn
+
+  SurveillanceTableBucket:
+    Type: AWS::S3Tables::TableBucket
+    Properties:
+      TableBucketName: !Sub "awslabs-trade-cdc-${BucketSuffix}"
+
+  SurveillanceNamespace:
+    Type: AWS::S3Tables::Namespace
+    Properties:
+      TableBucketARN: !GetAtt SurveillanceTableBucket.TableBucketARN
+      Namespace: "trade_surveillance"
+
+  SurveillanceTable:
+    Type: AWS::S3Tables::Table
+    DependsOn: SurveillanceNamespace
+    Properties:
+      TableBucketARN: !GetAtt SurveillanceTableBucket.TableBucketARN
+      Namespace: "trade_surveillance"
+      TableName: "cdc_trade_events"
+      OpenTableFormat: ICEBERG
+      IcebergMetadata:
+        IcebergSchema:
+          SchemaFieldList:
+            - Name: event_id
+              Type: string
+              Required: true
+            - Name: account_hash
+              Type: string
+              Required: true
+            - Name: symbol
+              Type: string
+              Required: true
+            - Name: side
+              Type: string
+              Required: true
+            - Name: notional_usd
+              Type: double
+              Required: true
+            - Name: wash_trade_flagged
+              Type: boolean
+              Required: true
+
+  CdcConsumerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CdcConsumerLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - kinesis:GetRecords
+                  - kinesis:GetShardIterator
+                  - kinesis:DescribeStreamSummary
+                  - kinesis:ListShards
+                Resource: !GetAtt CdcKinesisStream.Arn
+              - Effect: Allow
+                Action:
+                  - dsql:GetStream
+                  - dsql:ListStreams
+                Resource: !GetAtt TradeLedgerCluster.ResourceArn
+              - Effect: Allow
+                Action:
+                  - s3tables:GetTable
+                  - s3tables:PutTableData
+                Resource: !GetAtt SurveillanceTable.TableARN
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${CdcConsumerLogGroup.Arn}:*"
+
+  SurveillanceTableBucketPolicy:
+    Type: AWS::S3Tables::TableBucketPolicy
+    Properties:
+      TableBucketARN: !GetAtt SurveillanceTableBucket.TableBucketARN
+      ResourcePolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCdcConsumerOnly
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt CdcConsumerRole.Arn
+            Action:
+              - s3tables:GetTable
+              - s3tables:PutTableData
+            Resource: !GetAtt SurveillanceTable.TableARN
+
+  SurveillanceTablePolicy:
+    Type: AWS::S3Tables::TablePolicy
+    Properties:
+      TableARN: !GetAtt SurveillanceTable.TableARN
+      ResourcePolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCdcConsumerPutRows
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt CdcConsumerRole.Arn
+            Action:
+              - s3tables:GetTable
+              - s3tables:PutTableData
+            Resource: !GetAtt SurveillanceTable.TableARN
+
+  CdcConsumerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/awslabs-dsql-cdc-${RunId}"
+      RetentionInDays: 7
+
+  CdcConsumerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn:
+      - CdcConsumerLogGroup
+      - SurveillanceTablePolicy
+    Properties:
+      FunctionName: !Sub "awslabs-dsql-cdc-${RunId}"
+      Runtime: python3.12
+      Handler: cdc_surveillance.lambda_handler
+      Role: !GetAtt CdcConsumerRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          DSQL_CLUSTER_ID: !GetAtt TradeLedgerCluster.Identifier
+          DSQL_STREAM_ID: !GetAtt TradeLedgerCdcStream.StreamIdentifier
+          TABLE_BUCKET_ARN: !GetAtt SurveillanceTableBucket.TableBucketARN
+          TABLE_ARN: !GetAtt SurveillanceTable.TableARN
+          TABLE_NAMESPACE: "trade_surveillance"
+          TABLE_NAME: "cdc_trade_events"
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "bootstrap_placeholder"}
+
+  CdcEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt CdcKinesisStream.Arn
+      FunctionName: !GetAtt CdcConsumerFunction.Arn
+      StartingPosition: TRIM_HORIZON
+      BatchSize: 25
+      MaximumRetryAttempts: 2
+
+Outputs:
+  ClusterIdentifier:
+    Value: !GetAtt TradeLedgerCluster.Identifier
+  DsqlStreamIdentifier:
+    Value: !GetAtt TradeLedgerCdcStream.StreamIdentifier
+  DsqlStreamArn:
+    Value: !GetAtt TradeLedgerCdcStream.Arn
+  KinesisStreamArn:
+    Value: !GetAtt CdcKinesisStream.Arn
+  SurveillanceTableBucketArn:
+    Value: !GetAtt SurveillanceTableBucket.TableBucketARN
+  SurveillanceTableArn:
+    Value: !GetAtt SurveillanceTable.TableARN
+  CdcConsumerFunctionName:
+    Value: !Ref CdcConsumerFunction

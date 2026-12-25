@@ -39,6 +39,22 @@
       "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
       "accepted_plan_keys": ["bedrock_data_automation_custom_page", "bedrock_data_automation"]
     },
+    "AWS::Bedrock::EnforcedGuardrailConfiguration": {
+      "billable": true,
+      "service": "Amazon Bedrock Enforced Guardrails",
+      "unit": "1,000 text units evaluated",
+      "list_price_usd": 0.15,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_enforced_guardrail", "bedrock_guardrail"]
+    },
+    "AWS::Bedrock::KnowledgeBase": {
+      "billable": true,
+      "service": "Amazon Bedrock Knowledge Bases (S3 Vectors backed)",
+      "unit": "$0.00 KB control plane; billed on Titan Embed v2 + S3 Vectors storage/queries",
+      "list_price_usd": 0.02,
+      "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
+      "accepted_plan_keys": ["bedrock_kb_s3vectors_ingest_and_retrieve", "bedrock_kb"]
+    },
     "AWS::Bedrock::Flow": {
       "billable": true,
       "service": "Amazon Bedrock Flows",
@@ -62,6 +78,15 @@
       "list_price_usd": 0.0,
       "pricing_url": "https://aws.amazon.com/bedrock/pricing/",
       "accepted_plan_keys": ["bedrock_routed_nova_inference", "bedrock_routed"]
+    },
+    "AWS::BedrockAgentCore::BrowserCustom": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Browser",
+      "unit": "vCPU-hour active browser execution + $0.00945/GB-hour memory",
+      "list_price_usd": 0.0895,
+      "memory_gb_hour_usd": 0.00945,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_browser_session", "agentcore_browser"]
     },
     "AWS::BedrockAgentCore::CodeInterpreterCustom": {
       "billable": true,
@@ -96,6 +121,14 @@
       "memory_gb_hour_usd": 0.00945,
       "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
       "accepted_plan_keys": ["agentcore_runtime_microvm", "agentcore_runtime"]
+    },
+    "AWS::BedrockAgentCore::OnlineEvaluationConfig": {
+      "billable": true,
+      "service": "Amazon Bedrock AgentCore Online Evaluation",
+      "unit": "1,000 sampled agent trace evaluations",
+      "list_price_usd": 0.5,
+      "pricing_url": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "accepted_plan_keys": ["agentcore_online_evaluation", "agentcore_evaluator"]
     },
     "AWS::BedrockAgentCore::Policy": {
       "billable": true,
@@ -139,6 +172,31 @@
       "storage_gb_month_usd": 0.33,
       "pricing_url": "https://aws.amazon.com/rds/aurora/dsql/pricing/",
       "accepted_plan_keys": ["aurora_dsql_dpu", "dsql"]
+    },
+    "AWS::DSQL::Stream": {
+      "billable": true,
+      "service": "Amazon Aurora DSQL Streams (CDC)",
+      "unit": "GB change-capture records emitted",
+      "list_price_usd": 0.02,
+      "pricing_url": "https://aws.amazon.com/rds/aurora/dsql/pricing/",
+      "accepted_plan_keys": ["aurora_dsql_cdc_stream", "dsql_stream"]
+    },
+    "AWS::EntityResolution::MatchingWorkflow": {
+      "billable": true,
+      "service": "AWS Entity Resolution (Rule-Based Matching)",
+      "unit": "1,000 records processed",
+      "list_price_usd": 0.25,
+      "pricing_url": "https://aws.amazon.com/entity-resolution/pricing/",
+      "accepted_plan_keys": ["entity_resolution_rule_matching", "entity_resolution"]
+    },
+    "AWS::Kinesis::Stream": {
+      "billable": true,
+      "service": "Amazon Kinesis Data Streams (ON_DEMAND)",
+      "unit": "stream-hour ($0.04/hr active, $0.00 after destroy) + $0.08/GB ingested",
+      "list_price_usd": 0.04,
+      "ingest_gb_usd": 0.08,
+      "pricing_url": "https://aws.amazon.com/kinesis/data-streams/pricing/",
+      "accepted_plan_keys": ["kinesis_on_demand_1hr", "kinesis_stream"]
     },
     "AWS::DynamoDB::Table": {
       "billable": true,
@@ -265,26 +323,34 @@
     "AWS::Bedrock::ApplicationInferenceProfile",
     "AWS::Bedrock::AutomatedReasoningPolicyVersion",
     "AWS::Bedrock::Blueprint",
+    "AWS::Bedrock::DataSource",
     "AWS::Bedrock::FlowAlias",
     "AWS::Bedrock::FlowVersion",
     "AWS::Bedrock::GuardrailVersion",
     "AWS::Bedrock::Prompt",
     "AWS::Bedrock::PromptVersion",
+    "AWS::BedrockAgentCore::GatewayRateLimit",
     "AWS::BedrockAgentCore::GatewayTarget",
     "AWS::BedrockAgentCore::PolicyEngine",
     "AWS::BedrockAgentCore::ResourcePolicy",
+    "AWS::BedrockAgentCore::RuntimeEndpoint",
+    "AWS::BedrockAgentCore::WorkloadIdentity",
     "AWS::CleanRooms::ConfiguredTable",
     "AWS::CleanRooms::ConfiguredTableAssociation",
     "AWS::CleanRooms::Membership",
     "AWS::CleanRooms::PrivacyBudgetTemplate",
     "AWS::Cognito::UserPoolClient",
+    "AWS::EntityResolution::SchemaMapping",
     "AWS::Glue::Database",
     "AWS::IAM::Role",
+    "AWS::Lambda::EventSourceMapping",
     "AWS::Lambda::Permission",
     "AWS::Logs::LogGroup",
     "AWS::S3::BucketPolicy",
     "AWS::S3Tables::Namespace",
     "AWS::S3Tables::TableBucket",
+    "AWS::S3Tables::TableBucketPolicy",
+    "AWS::S3Tables::TablePolicy",
     "AWS::S3Vectors::VectorBucket",
     "AWS::S3Vectors::VectorBucketPolicy"
   ],

@@ -1,0 +1,354 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-labs / agentcore-gateway-traffic-governance (v0.1.0): Amazon Bedrock AgentCore
+  Runtime + RuntimeEndpoint + WorkloadIdentity + Gateway + GatewayRateLimit (RPM/TPM)
+  + Cedar PolicyEngine (ENFORCE). Synthetic multi-tenant telecom fixtures only.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,18}$"
+    Default: "GwGov01"
+  BucketSuffix:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,16}$"
+    Default: "gwgov01"
+  RegionPin:
+    Type: String
+    Default: "us-west-2"
+    AllowedValues: ["us-west-2", "us-east-1"]
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+
+Rules:
+  AssertRegionPin:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", !Ref RegionPin]
+        AssertDescription: "Stack region must match RegionPin."
+      - Assert: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+        AssertDescription: "Explicit sandbox confirmation required."
+
+Resources:
+  RuntimeArtifactBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "awslabs-gwgov-${BucketSuffix}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireRuntimeArtifacts
+            Status: Enabled
+            ExpirationInDays: 1
+
+  RuntimeArtifactBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref RuntimeArtifactBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt RuntimeArtifactBucket.Arn
+              - !Sub "${RuntimeArtifactBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  TenantWorkloadIdentity:
+    Type: AWS::BedrockAgentCore::WorkloadIdentity
+    Properties:
+      Name: !Sub "solari-tenant-id-${RunId}"
+
+  ToolLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/awslabs-gwgov-${RunId}"
+      RetentionInDays: 7
+
+  ToolRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ToolLogsLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${ToolLogGroup.Arn}:*"
+
+  TelecomToolLambda:
+    Type: AWS::Lambda::Function
+    DependsOn: ToolLogGroup
+    Properties:
+      FunctionName: !Sub "awslabs-gwgov-${RunId}"
+      Runtime: python3.12
+      Handler: traffic_governor.lambda_handler
+      Role: !GetAtt ToolRole.Arn
+      Timeout: 15
+      MemorySize: 128
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          WORKLOAD_IDENTITY_ARN: !GetAtt TenantWorkloadIdentity.WorkloadIdentityArn
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "bootstrap_placeholder"}
+
+  TelecomToolPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref TelecomToolLambda
+      Action: lambda:InvokeFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  TelecomPolicyEngine:
+    Type: AWS::BedrockAgentCore::PolicyEngine
+    Properties:
+      Name: !Sub "SolariPolicy${RunId}"
+      Description: "Cedar policy engine governing multi-tenant telecom billing credit bounds."
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: TelecomGatewayLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt TelecomToolLambda.Arn
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:AuthorizeAction
+                  - bedrock-agentcore:PartiallyAuthorizeActions
+                  - bedrock-agentcore:GetPolicyEngine
+                Resource:
+                  - !GetAtt TelecomPolicyEngine.PolicyEngineArn
+                  - !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/*"
+
+  TelecomGateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Sub "solari-gw-${RunId}"
+      Description: "Rate-limited, Cedar-enforced MCP Gateway for multi-tenant telecom tools."
+      RoleArn: !GetAtt GatewayRole.Arn
+      ProtocolType: MCP
+      AuthorizerType: AWS_IAM
+      PolicyEngineConfiguration:
+        Arn: !GetAtt TelecomPolicyEngine.PolicyEngineArn
+        Mode: ENFORCE
+
+  TelecomGatewayTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    DependsOn: TelecomToolPermission
+    Properties:
+      GatewayIdentifier: !GetAtt TelecomGateway.GatewayIdentifier
+      Name: SolariBillingTools
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt TelecomToolLambda.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: apply_service_credit
+                  Description: Apply a bounded synthetic telecom SLA service credit.
+                  InputSchema:
+                    Type: object
+                    Properties:
+                      tenant_tier:
+                        Type: string
+                      credit_usd:
+                        Type: integer
+                    Required: [tenant_tier, credit_usd]
+
+  TelecomGatewayRateLimit:
+    Type: AWS::BedrockAgentCore::GatewayRateLimit
+    DependsOn: TelecomGatewayTarget
+    Properties:
+      GatewayIdentifier: !GetAtt TelecomGateway.GatewayIdentifier
+      Description: "Per-tool and per-IAM-principal RPM/TPM guard against runaway agent loops."
+      DimensionKeys:
+        - toolName
+        - "$.context.iam.principal"
+      Entries:
+        - Dimensions:
+            toolName: "apply_service_credit"
+            "$.context.iam.principal": "*"
+          Requests:
+            - Period: minute
+              Rate: 30
+          Tokens:
+            - Period: minute
+              Rate: 60000
+
+  PermitCreditPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: TelecomGatewayTarget
+    Properties:
+      Name: !Sub "PermitCredit${RunId}"
+      PolicyEngineId: !GetAtt TelecomPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              permit(
+                principal,
+                action == AgentCore::Action::"SolariBillingTools___apply_service_credit",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.tenant_tier == "enterprise" &&
+                context.input.credit_usd >= 1 &&
+                context.input.credit_usd <= 250
+              };
+            - GatewayArn: !GetAtt TelecomGateway.GatewayArn
+
+  ForbidCreditPolicy:
+    Type: AWS::BedrockAgentCore::Policy
+    DependsOn: TelecomGatewayTarget
+    Properties:
+      Name: !Sub "ForbidCredit${RunId}"
+      PolicyEngineId: !GetAtt TelecomPolicyEngine.PolicyEngineId
+      EnforcementMode: ACTIVE
+      ValidationMode: IGNORE_ALL_FINDINGS
+      Definition:
+        Cedar:
+          Statement: !Sub
+            - |
+              forbid(
+                principal,
+                action == AgentCore::Action::"SolariBillingTools___apply_service_credit",
+                resource == AgentCore::Gateway::"${GatewayArn}"
+              ) when {
+                context.input.tenant_tier != "enterprise" ||
+                context.input.credit_usd > 250 ||
+                context.input.credit_usd < 1
+              };
+            - GatewayArn: !GetAtt TelecomGateway.GatewayArn
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: TelecomRuntimeLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub "${RuntimeArtifactBucket.Arn}/agent/*"
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeGateway
+                  - bedrock-agentcore:GetGateway
+                Resource:
+                  - !GetAtt TelecomGateway.GatewayArn
+                  - !Sub "${TelecomGateway.GatewayArn}/*"
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-lite-v1:0"
+
+  TelecomRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    DependsOn:
+      - RuntimeArtifactBucketPolicy
+      - PermitCreditPolicy
+      - ForbidCreditPolicy
+      - TelecomGatewayRateLimit
+    Properties:
+      AgentRuntimeName: !Sub "SolariTelecomAgent${RunId}"
+      Description: "Multi-tenant telecom support agent routed via versioned RuntimeEndpoint."
+      RoleArn: !GetAtt RuntimeRole.Arn
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300
+        MaxLifetime: 900
+      EnvironmentVariables:
+        GATEWAY_ARN: !GetAtt TelecomGateway.GatewayArn
+        WORKLOAD_IDENTITY_ARN: !GetAtt TenantWorkloadIdentity.WorkloadIdentityArn
+      AgentRuntimeArtifact:
+        CodeConfiguration:
+          Runtime: PYTHON_3_13
+          EntryPoint:
+            - traffic_governor.py
+          Code:
+            S3:
+              Bucket: !Ref RuntimeArtifactBucket
+              Prefix: agent/traffic_governor.zip
+
+  TelecomRuntimeEndpoint:
+    Type: AWS::BedrockAgentCore::RuntimeEndpoint
+    Properties:
+      AgentRuntimeId: !GetAtt TelecomRuntime.AgentRuntimeId
+      Name: !Sub "prod_canary_${RunId}"
+      Description: "Stable versioned RuntimeEndpoint for canary traffic promotion."
+
+Outputs:
+  WorkloadIdentityArn:
+    Value: !GetAtt TenantWorkloadIdentity.WorkloadIdentityArn
+  GatewayArn:
+    Value: !GetAtt TelecomGateway.GatewayArn
+  GatewayRateLimitId:
+    Value: !Ref TelecomGatewayRateLimit
+  RuntimeEndpointArn:
+    Value: !GetAtt TelecomRuntimeEndpoint.AgentRuntimeEndpointArn
+  TelecomToolLambdaName:
+    Value: !Ref TelecomToolLambda

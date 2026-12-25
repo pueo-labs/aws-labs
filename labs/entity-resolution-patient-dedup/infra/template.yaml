@@ -1,0 +1,318 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  aws-labs / entity-resolution-patient-dedup (v0.1.0): Serverless AWS Entity
+  Resolution (SchemaMapping + RULE_MATCHING MatchingWorkflow with Hashed PII)
+  writing golden Master Patient Index records into policy-governed S3 Tables. Synthetic fixtures only.
+
+Parameters:
+  RunId:
+    Type: String
+    AllowedPattern: "^[A-Za-z][A-Za-z0-9]{2,18}$"
+    Default: "ErMpi01"
+  BucketSuffix:
+    Type: String
+    AllowedPattern: "^[a-z0-9]{4,16}$"
+    Default: "ermpi01"
+  RegionPin:
+    Type: String
+    Default: "us-west-2"
+    AllowedValues: ["us-west-2", "us-east-1"]
+  SandboxConfirm:
+    Type: String
+    Default: "yes-sandbox"
+    AllowedValues: ["yes-sandbox"]
+
+Rules:
+  AssertRegionPin:
+    Assertions:
+      - Assert: !Equals [!Ref "AWS::Region", !Ref RegionPin]
+        AssertDescription: "Stack region must match RegionPin."
+      - Assert: !Equals [!Ref SandboxConfirm, "yes-sandbox"]
+        AssertDescription: "Explicit sandbox confirmation required."
+
+Resources:
+  StagingBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "awslabs-ermpi-${BucketSuffix}-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireStagingFiles
+            Status: Enabled
+            ExpirationInDays: 1
+
+  StagingBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StagingBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StagingBucket.Arn
+              - !Sub "${StagingBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  PatientCatalogDb:
+    Type: AWS::Glue::Database
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: !Sub "awslabs_ermpi_${BucketSuffix}"
+        Description: "Synthetic clinic intake records for AWS Entity Resolution."
+
+  PatientIntakeTable:
+    Type: AWS::Glue::Table
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref PatientCatalogDb
+      TableInput:
+        Name: "clinic_intake_records"
+        TableType: EXTERNAL_TABLE
+        StorageDescriptor:
+          Location: !Sub "s3://${StagingBucket}/input/"
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+          Columns:
+            - Name: record_id
+              Type: string
+            - Name: first_name
+              Type: string
+            - Name: last_name
+              Type: string
+            - Name: email_sha256
+              Type: string
+            - Name: dob
+              Type: string
+
+  PatientSchemaMapping:
+    Type: AWS::EntityResolution::SchemaMapping
+    Properties:
+      SchemaName: !Sub "CascadePatientSchema_${RunId}"
+      Description: "Hashed synthetic patient schema for deterministic MPI deduplication."
+      MappedInputFields:
+        - FieldName: record_id
+          Type: UNIQUE_ID
+        - FieldName: first_name
+          Type: NAME_FIRST
+        - FieldName: last_name
+          Type: NAME_LAST
+        - FieldName: email_sha256
+          Type: EMAIL_ADDRESS
+          Hashed: true
+        - FieldName: dob
+          Type: DATE
+
+  EntityResolutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: entityresolution.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: EntityResolutionLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetPartitions
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/${PatientCatalogDb}"
+                  - !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${PatientCatalogDb}/${PatientIntakeTable}"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                  - s3:PutObject
+                Resource:
+                  - !GetAtt StagingBucket.Arn
+                  - !Sub "${StagingBucket.Arn}/*"
+
+  PatientMatchingWorkflow:
+    Type: AWS::EntityResolution::MatchingWorkflow
+    DependsOn: StagingBucketPolicy
+    Properties:
+      WorkflowName: !Sub "CascadeMpiDedup_${RunId}"
+      Description: "Deterministic rule-based patient deduplication without false merges."
+      RoleArn: !GetAtt EntityResolutionRole.Arn
+      IncrementalRunConfig:
+        IncrementalRunType: IMMEDIATE
+      InputSourceConfig:
+        - InputSourceARN: !Sub "arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/${PatientCatalogDb}/${PatientIntakeTable}"
+          SchemaArn: !GetAtt PatientSchemaMapping.SchemaArn
+          ApplyNormalization: true
+      OutputSourceConfig:
+        - OutputS3Path: !Sub "s3://${StagingBucket}/matched/"
+          ApplyNormalization: true
+          Output:
+            - Name: record_id
+              Hashed: false
+            - Name: email_sha256
+              Hashed: true
+            - Name: dob
+              Hashed: false
+      ResolutionTechniques:
+        ResolutionType: RULE_MATCHING
+        RuleBasedProperties:
+          AttributeMatchingModel: ONE_TO_ONE
+          MatchPurpose: IDENTIFIER_GENERATION
+          Rules:
+            - RuleName: ExactHashedEmailAndDob
+              MatchingKeys:
+                - email_sha256
+                - dob
+            - RuleName: ExactFullNameAndDob
+              MatchingKeys:
+                - first_name
+                - last_name
+                - dob
+
+  MpiTableBucket:
+    Type: AWS::S3Tables::TableBucket
+    Properties:
+      TableBucketName: !Sub "awslabs-ermpi-tbl-${BucketSuffix}"
+
+  MpiNamespace:
+    Type: AWS::S3Tables::Namespace
+    Properties:
+      TableBucketARN: !GetAtt MpiTableBucket.TableBucketARN
+      Namespace: "master_patient_index"
+
+  GoldenMpiTable:
+    Type: AWS::S3Tables::Table
+    DependsOn: MpiNamespace
+    Properties:
+      TableBucketARN: !GetAtt MpiTableBucket.TableBucketARN
+      Namespace: "master_patient_index"
+      TableName: "golden_patient_links"
+      OpenTableFormat: ICEBERG
+      IcebergMetadata:
+        IcebergSchema:
+          SchemaFieldList:
+            - Name: match_id
+              Type: string
+              Required: true
+            - Name: record_id
+              Type: string
+              Required: true
+            - Name: matched_rule
+              Type: string
+              Required: true
+
+  DedupLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/awslabs-ermpi-${RunId}"
+      RetentionInDays: 7
+
+  DedupLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DedupLambdaLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - entityresolution:StartMatchingJob
+                  - entityresolution:GetMatchingJob
+                  - entityresolution:GetMatchId
+                Resource: !GetAtt PatientMatchingWorkflow.WorkflowArn
+              - Effect: Allow
+                Action:
+                  - s3tables:GetTable
+                  - s3tables:PutTableData
+                Resource: !GetAtt GoldenMpiTable.TableARN
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${DedupLogGroup.Arn}:*"
+
+  MpiTableBucketPolicy:
+    Type: AWS::S3Tables::TableBucketPolicy
+    Properties:
+      TableBucketARN: !GetAtt MpiTableBucket.TableBucketARN
+      ResourcePolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowDedupLambdaOnly
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt DedupLambdaRole.Arn
+            Action:
+              - s3tables:GetTable
+              - s3tables:PutTableData
+            Resource: !GetAtt GoldenMpiTable.TableARN
+
+  DedupLambda:
+    Type: AWS::Lambda::Function
+    DependsOn:
+      - DedupLogGroup
+      - MpiTableBucketPolicy
+    Properties:
+      FunctionName: !Sub "awslabs-ermpi-${RunId}"
+      Runtime: python3.12
+      Handler: patient_dedup.lambda_handler
+      Role: !GetAtt DedupLambdaRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      LoggingConfig:
+        LogFormat: JSON
+      TracingConfig:
+        Mode: PassThrough
+      Environment:
+        Variables:
+          EXECUTION_MODE: aws
+          WORKFLOW_NAME: !Ref PatientMatchingWorkflow
+          GOLDEN_TABLE_ARN: !GetAtt GoldenMpiTable.TableARN
+      Code:
+        ZipFile: |
+          def lambda_handler(event, context):
+              return {"status": "bootstrap_placeholder"}
+
+Outputs:
+  SchemaArn:
+    Value: !GetAtt PatientSchemaMapping.SchemaArn
+  MatchingWorkflowArn:
+    Value: !GetAtt PatientMatchingWorkflow.WorkflowArn
+  GoldenMpiTableArn:
+    Value: !GetAtt GoldenMpiTable.TableARN
+  DedupLambdaName:
+    Value: !Ref DedupLambda

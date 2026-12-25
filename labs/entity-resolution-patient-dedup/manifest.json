@@ -1,0 +1,39 @@
+{
+  "slug": "entity-resolution-patient-dedup",
+  "title": "AWS Entity Resolution: Rule-Based Patient Dedup -> Governed S3 Tables",
+  "version": "0.1.0",
+  "industry": "Healthcare Interoperability & Master Patient Index",
+  "aws_services": [
+    "AWS Entity Resolution (SchemaMapping with Hashed PII + MatchingWorkflow RULE_MATCHING)",
+    "AWS Glue Data Catalog (Database + Input Patient Table)",
+    "Amazon S3 Tables (TableBucket, TableBucketPolicy, Namespace, Golden MPI Iceberg Table)",
+    "Amazon S3 (TLS-only 1-day staging bucket) & AWS Lambda (JSON logging + X-Ray)"
+  ],
+  "status": "offline-validated",
+  "evidence_tier": "offline_validated",
+  "live_verified": false,
+  "scenario": "Cascade Synthetic Health Network / Zero-Cluster Master Patient Index Deduplication with Hashed PII",
+  "region_default": "us-west-2",
+  "template": "infra/template.yaml",
+  "price_snapshot_date": "2026-12-24",
+  "estimate_target_usd": 0.14,
+  "estimate_measured": false,
+  "frugal_defaults": {
+    "nat_gateway": false,
+    "hosted_ui": false,
+    "durable_database": false,
+    "managed_memory": false,
+    "continuous_evaluations": false,
+    "provisioned_capacity": false,
+    "paid_fallback": false
+  },
+  "sources_reviewed": [
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-entityresolution-schemamapping.html",
+    "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-entityresolution-matchingworkflow.html",
+    "https://aws.amazon.com/entity-resolution/pricing/",
+    "https://aws.amazon.com/s3/pricing/"
+  ],
+  "known_limitations": [
+    "Offline validated against real cfn-lint 1.64.0 schemas, botocore 1.45.8 Stubber wire contracts (entityresolution + s3tables), and local deterministic patient deduplication engine; zero AWS spend incurred."
+  ]
+}

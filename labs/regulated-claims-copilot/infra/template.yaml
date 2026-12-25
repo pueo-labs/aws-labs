@@ -272,7 +272,7 @@ Resources:
                 Resource: !GetAtt SettlementDsqlCluster.ResourceArn
               - Effect: Allow
                 Action:
-                  - s3tables:PutRows
+                  - s3tables:PutTableData
                   - s3tables:GetTable
                 Resource: !GetAtt AdjudicationAuditTable.TableARN
 

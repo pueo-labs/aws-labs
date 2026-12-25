@@ -120,6 +120,47 @@ def prove_regulated_claims_copilot(template_text: str | None = None) -> dict[str
     return {"lab": "regulated-claims-copilot", "verified": not mismatches, "cases_checked": len(cases), "mismatches": mismatches}
 
 
+def prove_gateway_traffic_governance(template_text: str | None = None) -> dict[str, Any]:
+    tpl = (
+        template_text
+        if template_text is not None
+        else (LABS_DIR / "agentcore-gateway-traffic-governance" / "infra" / "template.yaml").read_text(encoding="utf-8")
+    )
+    cedar_src = extract_inline_cedar(tpl)
+    sys.path.insert(0, str(LABS_DIR / "agentcore-gateway-traffic-governance" / "src"))
+    from traffic_governor import evaluate_cedar_credit_policy  # type: ignore[import-not-found]
+
+    cases = [
+        ("enterprise", -10, False),
+        ("enterprise", 0, False),
+        ("enterprise", 1, True),
+        ("enterprise", 120, True),
+        ("enterprise", 250, True),
+        ("enterprise", 251, False),
+        ("starter", 50, False),
+        ("ENTERPRISE", 50, False),
+        ("", 50, False),
+    ]
+    mismatches = []
+    for tier, credit, expected in cases:
+        req = {
+            "principal": PRINCIPAL,
+            "action": 'AgentCore::Action::"SolariBillingTools___apply_service_credit"',
+            "resource": f'AgentCore::Gateway::"{PLACEHOLDER_GW}"',
+            "context": {"input": {"tenant_tier": tier, "credit_usd": credit}},
+        }
+        cfn_ok = cedarpy.is_authorized(req, cedar_src, "[]").allowed
+        py_ok = evaluate_cedar_credit_policy(tier, credit)["decision"] == "ALLOW"
+        if not (cfn_ok == py_ok == expected):
+            mismatches.append({"tier": tier, "credit": credit, "expected": expected, "cfn": cfn_ok, "python": py_ok})
+    return {
+        "lab": "agentcore-gateway-traffic-governance",
+        "verified": not mismatches,
+        "cases_checked": len(cases),
+        "mismatches": mismatches,
+    }
+
+
 def _run_script_proof(slug: str) -> dict[str, Any]:
     proc = subprocess.run(
         [sys.executable, str(LABS_DIR / slug / "scripts" / "prove_policy.py")],
@@ -140,6 +181,7 @@ def prove_all() -> dict[str, Any]:
         _run_script_proof("agentcore"),
         prove_strands_lakehouse(),
         prove_regulated_claims_copilot(),
+        prove_gateway_traffic_governance(),
     ]
     all_ok = all(r.get("verified") is True for r in results)
     total_cases = sum(int(r.get("cases_checked", 0)) for r in results)

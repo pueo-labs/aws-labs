@@ -1,0 +1,34 @@
+[
+  {
+    "case_id": "CRED-OK-01",
+    "principal": "arn:aws:iam::123456789012:role/tenant-alpha",
+    "tenant_tier": "enterprise",
+    "credit_usd": 120,
+    "requests_in_window": 4,
+    "tokens_in_window": 4200
+  },
+  {
+    "case_id": "CRED-RATELIMIT-02",
+    "principal": "arn:aws:iam::123456789012:role/tenant-runaway",
+    "tenant_tier": "enterprise",
+    "credit_usd": 50,
+    "requests_in_window": 35,
+    "tokens_in_window": 12000
+  },
+  {
+    "case_id": "CRED-CEDAR-DENY-03",
+    "principal": "arn:aws:iam::123456789012:role/tenant-alpha",
+    "tenant_tier": "enterprise",
+    "credit_usd": 500,
+    "requests_in_window": 2,
+    "tokens_in_window": 1800
+  },
+  {
+    "case_id": "CRED-TIER-DENY-04",
+    "principal": "arn:aws:iam::123456789012:role/tenant-starter",
+    "tenant_tier": "starter",
+    "credit_usd": 50,
+    "requests_in_window": 1,
+    "tokens_in_window": 900
+  }
+]

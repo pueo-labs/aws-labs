@@ -1,0 +1,23 @@
+[
+  {
+    "clause_id": "REG-GDPR-ART17",
+    "title": "Right to Erasure & 30-Day Deletion SLA",
+    "jurisdiction": "EU",
+    "confidentiality": "approved_counsel",
+    "text": "Controllers must erase synthetic subject records without undue delay and within 30 calendar days upon verified request unless statutory retention overrides."
+  },
+  {
+    "clause_id": "REG-SEC-17A4",
+    "title": "Immutable Electronic Communications Retention",
+    "jurisdiction": "US",
+    "confidentiality": "approved_counsel",
+    "text": "Broker-dealer compliance archives must preserve WORM audit trails and queryable metadata records for six years with immediate accessibility during the first two years."
+  },
+  {
+    "clause_id": "MEMO-LIT-HOLD-99",
+    "title": "Restricted Litigation Hold Privileged Memo",
+    "jurisdiction": "US",
+    "confidentiality": "restricted_litigation_hold",
+    "text": "Attorney-client privileged synthetic litigation hold draft excluded from general associate retrieval."
+  }
+]

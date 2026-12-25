@@ -10,7 +10,7 @@ help:
 	@echo "AWS Labs Makefile (Zero AWS Spend Offline Defaults)"
 	@echo "  make setup          - Create .venv and install offline dev/moto/cfn-lint tools"
 	@echo "  make test           - Run full pytest suite (unit, Cedar, Red-Team, Stubber, moto CFN, 13-tool MCP, Studio API)"
-	@echo "  make audit          - Run 14-rule WAF policy_gate, 56-vector Red-Team, Cedar proofs, lab/pricing/claim audits, ruff"
+	@echo "  make audit          - Run First-Try CFN auditor, 14-rule WAF gate, 68-vector Red-Team, 5-lab Cedar proofs, ruff"
 	@echo "  make redteam        - Run 56-vector Adversarial Red-Team & Chaos Resilience Suite"
 	@echo "  make graph LAB=<slug> - Extract real CloudFormation dependency graph & billable nodes"
 	@echo "  make advisor        - Run Guided AWS Data & AI Architecture Decision Advisor"
@@ -31,6 +31,7 @@ test:
 	CI=true $(PYTEST) -v
 
 audit:
+	$(PYTHON) tools/cfn_deployability_audit.py
 	$(PYTHON) tools/prove_all_cedar.py
 	$(PYTHON) tools/redteam_suite.py
 	$(PYTHON) tools/policy_gate.py --strict

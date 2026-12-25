@@ -161,7 +161,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - s3tables:GetTable
-                  - s3tables:PutRows
+                  - s3tables:PutTableData
                 Resource: !GetAtt ReorderEventsTable.TableARN
 
   SupplyToolFunction:

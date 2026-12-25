@@ -17,7 +17,7 @@ from tools.prove_all_cedar import prove_all, prove_regulated_claims_copilot, pro
 def test_prove_all_four_cedar_labs_and_catch_mutants() -> None:
     summary = prove_all()
     assert summary["all_verified"] is True, json.dumps(summary, indent=2)
-    assert summary["cedar_labs_proved"] == 4
+    assert summary["cedar_labs_proved"] >= 5
     assert summary["total_boundary_cases"] >= 35
 
     # Mutant test on strands-agentcore-lakehouse (raising cap from 500 to 5000)
