@@ -70,7 +70,7 @@ jobs:
           fi
 
       - name: Upload radar report artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: aws-data-ai-radar
           path: radar_artifacts/
