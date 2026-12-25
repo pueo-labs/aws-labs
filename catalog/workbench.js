@@ -3,6 +3,52 @@
 
   const LABS = [
     {
+      slug: "regulated-claims-copilot",
+      title: "Composed 5-Plane Pilot: Regulated Claims Adjudication Copilot",
+      industry: "Regulated Insurance & Healthcare Adjudication",
+      tier: "Offline validated (5-plane pilot blueprint)",
+      scenario: "Vanguard Synthetic Mutual: S3 Vectors + Automated Reasoning Guardrail + AgentCore Runtime/Cedar + Aurora DSQL + Lambda Durable + S3 Tables PutRows.",
+      singleRunUsd: 0.0385,
+      idleDayUsd: 0.0,
+      cfnTypes: ["AWS::S3Vectors::Index", "AWS::Bedrock::AutomatedReasoningPolicy", "AWS::Bedrock::Guardrail", "AWS::BedrockAgentCore::Runtime", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::Policy", "AWS::DSQL::Cluster", "AWS::Lambda::Function (DurableConfig)", "AWS::S3Tables::Table"],
+      botoOps: ["s3vectors:QueryVectors", "bedrock-runtime:ApplyGuardrail", "dsql:GetCluster", "s3tables:PutRows (JSON)"],
+      renderSim(controlsEl, actionsEl, outEl) {
+        controlsEl.innerHTML = `
+          <label><input type="checkbox" id="rc-flood" /> Has Flood Endorsement</label>
+          <label><input type="checkbox" id="rc-claim-flood" /> LLM Claims Flood Covered</label>
+          <label>Jurisdiction:
+            <select id="rc-jur">
+              <option value="approved">approved</option>
+              <option value="unlicensed_region">unlicensed_region</option>
+            </select>
+          </label>
+          <label>Payout ($): <input type="number" id="rc-pay" value="1850" min="0" max="50000" /></label>
+        `;
+        const run = () => {
+          const hasFlood = document.getElementById("rc-flood").checked;
+          const claimsFlood = document.getElementById("rc-claim-flood").checked;
+          const jur = document.getElementById("rc-jur").value;
+          const pay = Number(document.getElementById("rc-pay").value || 0);
+          const arValid = !(claimsFlood && !hasFlood);
+          const cedarAllow = jur === "approved" && pay >= 1 && pay <= 5000;
+          const outcome = !arValid ? "BLOCKED_BY_AUTOMATED_REASONING" : (!cedarAllow ? "PAUSED_FOR_HUMAN_SIGNOFF_CEDAR_DENY" : "SETTLED_AND_AUDITED");
+          outEl.textContent = JSON.stringify({
+            mode: "SIMULATED_5_PLANE_PILOT",
+            outcome,
+            plane_2_reasoning_finding: arValid ? "VALID" : "INVALID",
+            plane_3_cedar_decision: !arValid ? "NOT_REACHED" : (cedarAllow ? "ALLOW" : "DENY (-32002)"),
+            plane_4_dsql_committed: outcome === "SETTLED_AND_AUDITED",
+            plane_5_s3tables_putrows_audit: 1
+          }, null, 2);
+        };
+        actionsEl.innerHTML = `<button class="primary" id="rc1">Run 5-Plane Adjudication</button><button class="danger" id="rc2">Negative: Flood Hallucination</button><button class="danger" id="rc3">Negative: $12,000 Escalation</button>`;
+        document.getElementById("rc1").onclick = run;
+        document.getElementById("rc2").onclick = () => { document.getElementById("rc-flood").checked = false; document.getElementById("rc-claim-flood").checked = true; run(); };
+        document.getElementById("rc3").onclick = () => { document.getElementById("rc-claim-flood").checked = false; document.getElementById("rc-jur").value = "approved"; document.getElementById("rc-pay").value = 12000; run(); };
+        run();
+      }
+    },
+    {
       slug: "s3-vectors-rag",
       title: "Amazon S3 Vectors: Clinical Protocol Semantic Retrieval",
       industry: "Healthcare & Clinical Research",
@@ -536,52 +582,6 @@
         document.getElementById("sr3").onclick = () => { document.getElementById("st-zone").value = "approved_zone"; document.getElementById("st-qty").value = 1500; run(); };
         run();
       }
-    },
-    {
-      slug: "regulated-claims-copilot",
-      title: "Composed 5-Plane Pilot: Regulated Claims Adjudication Copilot",
-      industry: "Regulated Insurance & Healthcare Adjudication",
-      tier: "Offline validated (5-plane pilot blueprint)",
-      scenario: "Vanguard Synthetic Mutual: S3 Vectors + Automated Reasoning Guardrail + AgentCore Runtime/Cedar + Aurora DSQL + Lambda Durable + S3 Tables PutRows.",
-      singleRunUsd: 0.0385,
-      idleDayUsd: 0.0,
-      cfnTypes: ["AWS::S3Vectors::Index", "AWS::Bedrock::AutomatedReasoningPolicy", "AWS::Bedrock::Guardrail", "AWS::BedrockAgentCore::Runtime", "AWS::BedrockAgentCore::Gateway", "AWS::BedrockAgentCore::Policy", "AWS::DSQL::Cluster", "AWS::Lambda::Function (DurableConfig)", "AWS::S3Tables::Table"],
-      botoOps: ["s3vectors:QueryVectors", "bedrock-runtime:ApplyGuardrail", "dsql:GetCluster", "s3tables:PutRows (JSON)"],
-      renderSim(controlsEl, actionsEl, outEl) {
-        controlsEl.innerHTML = `
-          <label><input type="checkbox" id="rc-flood" /> Has Flood Endorsement</label>
-          <label><input type="checkbox" id="rc-claim-flood" /> LLM Claims Flood Covered</label>
-          <label>Jurisdiction:
-            <select id="rc-jur">
-              <option value="approved">approved</option>
-              <option value="unlicensed_region">unlicensed_region</option>
-            </select>
-          </label>
-          <label>Payout ($): <input type="number" id="rc-pay" value="1850" min="0" max="50000" /></label>
-        `;
-        const run = () => {
-          const hasFlood = document.getElementById("rc-flood").checked;
-          const claimsFlood = document.getElementById("rc-claim-flood").checked;
-          const jur = document.getElementById("rc-jur").value;
-          const pay = Number(document.getElementById("rc-pay").value || 0);
-          const arValid = !(claimsFlood && !hasFlood);
-          const cedarAllow = jur === "approved" && pay >= 1 && pay <= 5000;
-          const outcome = !arValid ? "BLOCKED_BY_AUTOMATED_REASONING" : (!cedarAllow ? "PAUSED_FOR_HUMAN_SIGNOFF_CEDAR_DENY" : "SETTLED_AND_AUDITED");
-          outEl.textContent = JSON.stringify({
-            mode: "SIMULATED_5_PLANE_PILOT",
-            outcome,
-            plane_2_reasoning_finding: arValid ? "VALID" : "INVALID",
-            plane_3_cedar_decision: !arValid ? "NOT_REACHED" : (cedarAllow ? "ALLOW" : "DENY (-32002)"),
-            plane_4_dsql_committed: outcome === "SETTLED_AND_AUDITED",
-            plane_5_s3tables_putrows_audit: 1
-          }, null, 2);
-        };
-        actionsEl.innerHTML = `<button class="primary" id="rc1">Run 5-Plane Adjudication</button><button class="danger" id="rc2">Negative: Flood Hallucination</button><button class="danger" id="rc3">Negative: $12,000 Escalation</button>`;
-        document.getElementById("rc1").onclick = run;
-        document.getElementById("rc2").onclick = () => { document.getElementById("rc-flood").checked = false; document.getElementById("rc-claim-flood").checked = true; run(); };
-        document.getElementById("rc3").onclick = () => { document.getElementById("rc-claim-flood").checked = false; document.getElementById("rc-jur").value = "approved"; document.getElementById("rc-pay").value = 12000; run(); };
-        run();
-      }
     }
   ];
 
@@ -632,19 +632,19 @@
             <path d="M 0 0 L 10 5 L 0 10 z" fill="#b42318" />
           </marker>
         </defs>
-        <rect x="12" y="55" width="165" height="64" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
-        <text x="94" y="81" text-anchor="middle" font-size="11" fill="#52606d" font-weight="600">SYNTHETIC INPUT</text>
-        <text x="94" y="100" text-anchor="middle" font-size="12" fill="#17212b" font-weight="700">${d.src}</text>
+        <rect x="10" y="55" width="166" height="64" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+        <text x="93" y="81" text-anchor="middle" font-size="11" fill="#52606d" font-weight="600">SYNTHETIC INPUT</text>
+        <text x="93" y="100" text-anchor="middle" font-size="11.5" fill="#17212b" font-weight="700">${d.src}</text>
 
-        <line x1="177" y1="87" x2="220" y2="87" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
+        <line x1="176" y1="87" x2="206" y2="87" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
 
-        <rect x="224" y="45" width="210" height="84" rx="8" fill="#e6f2ef" stroke="#0f6b5c" stroke-width="2"/>
-        <text x="329" y="72" text-anchor="middle" font-size="10.5" fill="#0f6b5c" font-weight="700">ENFORCEMENT BOUNDARY</text>
-        <text x="329" y="92" text-anchor="middle" font-size="12" fill="#17212b" font-weight="700">${d.ctrl}</text>
-        <text x="329" y="112" text-anchor="middle" font-size="10.5" fill="#334e68">${d.svc}</text>
+        <rect x="210" y="45" width="248" height="84" rx="8" fill="#e6f2ef" stroke="#0f6b5c" stroke-width="2"/>
+        <text x="334" y="71" text-anchor="middle" font-size="10.5" fill="#0f6b5c" font-weight="700">ENFORCEMENT BOUNDARY</text>
+        <text x="334" y="92" text-anchor="middle" font-size="11.5" fill="#17212b" font-weight="700">${d.ctrl}</text>
+        <text x="334" y="112" text-anchor="middle" font-size="10.5" fill="#334e68">${d.svc}</text>
 
-        <path d="M 434 72 C 470 72, 470 42, 514 42" fill="none" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
-        <path d="M 434 102 C 470 102, 470 132, 514 132" fill="none" stroke="#b42318" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-deny)"/>
+        <path d="M 458 72 C 484 72, 484 42, 514 42" fill="none" stroke="#0f6b5c" stroke-width="2" marker-end="url(#arrow-ok)"/>
+        <path d="M 458 102 C 484 102, 484 132, 514 132" fill="none" stroke="#b42318" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow-deny)"/>
 
         <rect x="518" y="14" width="346" height="56" rx="8" fill="#ecfdf3" stroke="#0f6b5c" stroke-width="1.5"/>
         <text x="534" y="36" font-size="10.5" fill="#0f6b5c" font-weight="700">POSITIVE CONTROL (ALLOWED)</text>
@@ -726,7 +726,7 @@
       banner.classList.add("live");
       document.getElementById("banner-mode").textContent = "LIVE LOCAL PYTHON ARCHITECTURE STUDIO CONNECTED";
       document.getElementById("banner-detail").textContent =
-        `${health.lab_count} AWS Data & AI labs · $0.00 AWS spend · real local Python execution, 12-rule Policy-as-Code & CloudFormation inspector`;
+        `${health.lab_count} AWS Data & AI labs · $0.00 AWS spend · real local Python execution, 14-rule WAF Policy-as-Code & CloudFormation inspector`;
       studioStatus.textContent =
         "Connected to tools/lab_ctl.py live local Python backend ($0.00 AWS spend). Every button below runs real repo code.";
       studioButtons.forEach((b) => { b.disabled = false; });

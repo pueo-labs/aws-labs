@@ -38,10 +38,14 @@ python tools/aws_research.py cfn-schema AWS::Lambda::Function
 # Check public AWS Bulk Price List offer URLs (no AWS credentials)
 python tools/aws_research.py pricing-fetch --service Bedrock
 
-# Audit all 14 labs for 12-rule Policy-as-Code, manifest, cfn-lint, pricing, and security hygiene
-python tools/policy_gate.py --strict
+# Audit all 15 labs for 14-rule WAF Policy-as-Code, Cedar equivalence, claim integrity, pricing & drift
+python tools/prove_all_cedar.py
+python tools/policy_gate.py --strict --sarif /tmp/aws-labs-waf.sarif
 python tools/aws_research.py lab-audit --strict
 python tools/aws_research.py pricing-audit
+python tools/aws_research.py price-drift
+python tools/aws_research.py claim-audit
+python tools/aws_research.py radar-diff
 
 # Start the zero-credential stdio MCP server
 python tools/aws_labs_mcp.py
