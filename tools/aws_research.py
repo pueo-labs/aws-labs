@@ -740,6 +740,59 @@ def cmd_price_drift(args: argparse.Namespace) -> int:
     return 0 if not issues else 1
 
 
+def cmd_claim_audit(args: argparse.Namespace) -> int:
+    """Verify every lab's evidence tier is honestly bound to its template SHA-256 digest (#8, #12)."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from shared.aws_labs_core.render_claims import evaluate_claim_freshness
+
+    labs_root = Path(args.labs_dir)
+    issues: list[str] = []
+    rows: list[dict[str, Any]] = []
+
+    for d in sorted(p for p in labs_root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        mf = d / "manifest.json"
+        if not mf.exists():
+            continue
+        m = json.loads(mf.read_text(encoding="utf-8"))
+        fresh = evaluate_claim_freshness(d)
+        declared = str(m.get("evidence_tier", ""))
+        live_flag = bool(m.get("live_verified", False))
+        effective = str(fresh.get("effective_tier", ""))
+        readme = (d / "README.md").read_text(encoding="utf-8") if (d / "README.md").exists() else ""
+
+        if declared == "offline_validated" and live_flag:
+            issues.append(f"{d.name}: manifest declares offline_validated but sets live_verified=true")
+        if declared == "offline_validated" and re.search(r"status:\s*live[- ]verified", readme, flags=re.IGNORECASE):
+            issues.append(f"{d.name}: README claims live-verified status while manifest is offline_validated")
+        if declared == "live_verified" and effective == "stale":
+            # Stale vs older live receipt is allowed ONLY when README transparently notes offline hardening / re-verification pending
+            if not re.search(r"(hardened|stale|re-verif|2026-12-21)", readme, flags=re.IGNORECASE):
+                issues.append(f"{d.name}: template digest drifted since live receipt without transparent staleness note in README")
+
+        tpl_file = d / "infra" / "template.yaml"
+        sha_short = hashlib.sha256(tpl_file.read_bytes()).hexdigest()[:12] if tpl_file.exists() else ""
+        rows.append(
+            {
+                "slug": d.name,
+                "declared_tier": declared,
+                "effective_tier": effective,
+                "template_sha256_short": sha_short,
+                "receipt_bound": fresh.get("receipt_digest_matches", False),
+            }
+        )
+
+    out = {
+        "audited_at": datetime.now(timezone.utc).isoformat(),
+        "lab_count": len(rows),
+        "passed": len(issues) == 0,
+        "issues": issues,
+        "labs": rows,
+    }
+    print(json.dumps(out, indent=2))
+    return 0 if not issues else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Zero-AWS-spend research, schema introspection, pricing, and lab audit CLI."
@@ -797,6 +850,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_pd.add_argument("--labs-dir", default=str(LABS_DIR))
     p_pd.add_argument("--live-index", action="store_true", help="Also verify public AWS Bulk Price List index ($0 creds)")
     p_pd.set_defaults(func=cmd_price_drift)
+
+    p_ca = sub.add_parser("claim-audit", help="Verify digest-bound evidence claim honesty across all labs (#8, #12)")
+    p_ca.add_argument("--labs-dir", default=str(LABS_DIR))
+    p_ca.set_defaults(func=cmd_claim_audit)
 
     return parser
 

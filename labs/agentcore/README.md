@@ -30,13 +30,20 @@ List prices reviewed **2026-12-24** before any free tier or credits.
 | Idle day | ~0.00 | 100% pay-per-use serverless; no DB, no hosted UI, no NAT, no managed Memory |
 | Persistent charges if not destroyed | ~0.00 | 1-day CloudWatch log retention only |
 
-## Lifecycle commands
+## Lifecycle & qualification commands
 
 ```bash
+# Zero-AWS-spend offline qualification (Cedar proof, 1-touch bounded runner, unit & stub-teardown tests)
+python labs/agentcore/scripts/prove_policy.py
+python labs/agentcore/scripts/run.py --run-id EqDemo01 --offline
+pytest labs/agentcore/tests/ -v
+
+# Individual stages (live deploy/run requires separate operator authorization & allowlisted sandbox account)
 python labs/agentcore/scripts/plan.py --run-id EqDemo01
 python labs/agentcore/scripts/validate.py --run-id EqDemo01 --offline
 python labs/agentcore/scripts/deploy.py --run-id EqDemo01 --sandbox-confirm yes-sandbox --allowed-account-id <12-digit-id> --caller-principal-arn <iam-arn>
 python labs/agentcore/scripts/destroy.py --run-id EqDemo01 --region us-west-2 --redact
+python labs/agentcore/scripts/verify_clean.py --run-id EqDemo01 --region us-west-2 --redact
 ```
 
 Sources reviewed 2026-12-24: [AgentCore overview](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html), [Harness operations](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html), [Gateway Policy](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/use-gateway-with-policy.html), [pricing](https://aws.amazon.com/bedrock/agentcore/pricing/).

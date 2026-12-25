@@ -81,6 +81,7 @@ def redact_account_ids(text: str) -> str:
     redacted = _ARN_ACCOUNT_RE.sub(r"\1<account-id>\2", text)
     redacted = _JSON_ACCOUNT_RE.sub(r"\1<account-id>\2", redacted)
     redacted = _COLON_ACCOUNT_RE.sub(":<account-id>:", redacted)
+    redacted = re.sub(r"(?i)(account(?:\s+id)?[:=\s]+)\d{12}\b", r"\1<account-id>", redacted)
     return redacted
 
 

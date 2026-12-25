@@ -28,11 +28,12 @@ test:
 	CI=true $(PYTEST) -v
 
 audit:
-	$(PYTHON) labs/agentcore-member-services/scripts/prove_policy.py
+	$(PYTHON) tools/prove_all_cedar.py
 	$(PYTHON) tools/policy_gate.py --strict
 	$(PYTHON) tools/aws_research.py lab-audit --strict
 	$(PYTHON) tools/aws_research.py pricing-audit
 	$(PYTHON) tools/aws_research.py price-drift
+	$(PYTHON) tools/aws_research.py claim-audit
 	$(RUFF) check shared tools tests labs/*/src labs/*/scripts labs/*/tests
 
 validate-all:

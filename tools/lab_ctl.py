@@ -406,6 +406,46 @@ def cmd_serve_catalog(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run_lab(args: argparse.Namespace) -> int:
+    """Universal 1-touch bounded runner for any lab (supports $0 --offline qualification)."""
+    lab_dir = _valid_lab_dir(args.lab)
+    if not lab_dir:
+        print(json.dumps({"error": f"Unknown lab '{args.lab}'"}))
+        return 2
+    if not args.offline:
+        dedicated = lab_dir / "scripts" / "run.py"
+        if dedicated.exists():
+            cmd = [sys.executable, str(dedicated), "--run-id", args.run_id, "--region", args.region]
+            if args.sandbox_confirm:
+                cmd.extend(["--sandbox-confirm", args.sandbox_confirm])
+            if args.allowed_account_id:
+                cmd.extend(["--allowed-account-id", args.allowed_account_id])
+            return subprocess.run(cmd, check=False).returncode
+        print("ERROR: Live 1-touch run requires --offline (zero spend) or a lab with scripts/run.py + --sandbox-confirm yes-sandbox.", file=sys.stderr)
+        return 2
+
+    rc_plan, plan_data = _run_subprocess_json([sys.executable, str(lab_dir / "scripts" / "plan.py"), "--run-id", args.run_id])
+    rc_val, val_data = _run_subprocess_json([sys.executable, str(lab_dir / "scripts" / "validate.py"), "--run-id", args.run_id, "--offline"])
+    rc_gate, gate_data = _run_subprocess_json([sys.executable, str(REPO_ROOT / "tools" / "policy_gate.py"), "--lab", args.lab, "--json"])
+    passed = rc_plan == 0 and rc_val == 0 and rc_gate == 0 and bool(val_data.get("summary", {}).get("passed")) and bool(gate_data.get("passed"))
+    tpl = lab_dir / "infra" / "template.yaml"
+    receipt = {
+        "lab": args.lab,
+        "run_id": args.run_id,
+        "mode": "offline",
+        "aws_spend_usd": 0.0,
+        "template_digest_sha256": template_digest(tpl) if tpl.exists() else "",
+        "cost_allocation_tags": {"Project": "aws-labs", "Environment": "sandbox", "lab": args.lab, "run-id": args.run_id},
+        "plan_ok": rc_plan == 0,
+        "validate_summary": val_data.get("summary", {}),
+        "policy_gate_passed": gate_data.get("passed", False),
+        "policy_gate_rules": gate_data.get("rules_enforced", 14),
+        "summary": {"passed": passed, "clean": True},
+    }
+    print(json.dumps(receipt, indent=2))
+    return 0 if passed else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Unified control-plane CLI & Local Architecture Studio for aws-labs")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -421,6 +461,15 @@ def main() -> int:
     p_srv.add_argument("--host", default="127.0.0.1")
     p_srv.add_argument("--port", type=int, default=8787)
     p_srv.set_defaults(func=cmd_serve_catalog)
+
+    p_run = sub.add_parser("run", help="Universal 1-touch bounded lab runner (--offline for $0 spend)")
+    p_run.add_argument("--lab", required=True)
+    p_run.add_argument("--run-id", default="OneTouch01")
+    p_run.add_argument("--region", default="us-west-2")
+    p_run.add_argument("--offline", action="store_true")
+    p_run.add_argument("--sandbox-confirm", default="")
+    p_run.add_argument("--allowed-account-id", default="")
+    p_run.set_defaults(func=cmd_run_lab)
 
     args = parser.parse_args()
     return int(args.func(args))
