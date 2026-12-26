@@ -278,17 +278,18 @@ def cmd_regional_matrix(args: argparse.Namespace) -> int:
 
 def cmd_api_ref(args: argparse.Namespace) -> int:
     """Inspect botocore service API documentation and exact parameter shapes offline ($0 spend)."""
-    import boto3
+    from botocore.loaders import Loader
+    from botocore.model import ServiceModel
 
-    sess = boto3.Session()
-    avail = sess.get_available_services()
+    loader = Loader(extra_search_paths=[Loader.BUILTIN_DATA_PATH], include_default_search_paths=False)
+    avail = loader.list_available_services("service-2")
     if args.service not in avail:
         similar = [s for s in avail if args.service.lower() in s.lower()][:15]
         print(json.dumps({"error": f"Unknown service '{args.service}'", "similar_services": similar}, indent=2))
         return 1
 
-    client = sess.client(args.service, region_name="us-west-2")
-    ops = sorted(client.meta.service_model.operation_names)
+    service_model = ServiceModel(loader.load_service_model(args.service, "service-2"))
+    ops = sorted(service_model.operation_names)
     if args.search:
         ops = [o for o in ops if args.search.lower() in o.lower()]
     if not args.operation:
@@ -296,7 +297,7 @@ def cmd_api_ref(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "service": args.service,
-                    "api_version": client.meta.service_model.api_version,
+                    "api_version": service_model.api_version,
                     "operation_count": len(ops),
                     "operations": ops,
                 },
@@ -305,12 +306,12 @@ def cmd_api_ref(args: argparse.Namespace) -> int:
         )
         return 0
 
-    if args.operation not in client.meta.service_model.operation_names:
-        similar = [o for o in client.meta.service_model.operation_names if args.operation.lower() in o.lower()][:10]
+    if args.operation not in service_model.operation_names:
+        similar = [o for o in service_model.operation_names if args.operation.lower() in o.lower()][:10]
         print(json.dumps({"error": f"Operation '{args.operation}' not found", "similar": similar}, indent=2))
         return 1
 
-    model = client.meta.service_model.operation_model(args.operation)
+    model = service_model.operation_model(args.operation)
     in_shape = model.input_shape
     out_shape = model.output_shape
     doc_clean = _strip_html(model.documentation or "")[:600]
@@ -318,7 +319,7 @@ def cmd_api_ref(args: argparse.Namespace) -> int:
         json.dumps(
             {
                 "service": args.service,
-                "api_version": client.meta.service_model.api_version,
+                "api_version": service_model.api_version,
                 "operation": args.operation,
                 "summary": doc_clean,
                 "input_required": list(in_shape.required_members) if in_shape else [],

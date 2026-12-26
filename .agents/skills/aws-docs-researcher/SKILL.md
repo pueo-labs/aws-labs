@@ -16,13 +16,11 @@ Ground every AWS API call, service limit, and regional deployment decision in au
 
 ## Tool Priority Order ($0.00 AWS Spend)
 
-1. **Official AWS Knowledge MCP Server (if connected via `.mcp.json`):**
-   Query `aws-knowledge-mcp-server` (`https://knowledge-mcp.global.api.aws`) for the latest AWS documentation pages, Well-Architected guidance, and regional availability.
-2. **Local Repo MCP (`aws-labs-local`) or CLI (`tools/aws_docs.py`):**
+1. **Local Repo MCP (`aws-labs-local`) or CLI (`tools/aws_docs.py`):**
    Always verify exact wire-level SDK shapes and CloudFormation regional availability deterministically:
    ```bash
-   # Search curated official AWS Data, AI & WAF docs (add --fetch for live public excerpt)
-   python tools/aws_docs.py docs-search "s3 tables putrows" --fetch
+   # Search curated official AWS Data, AI & WAF docs (--fetch requires explicit approval for network access)
+   python tools/aws_docs.py docs-search "s3 tables putrows"
 
    # Inspect exact botocore API docs, required fields, enums, and min/max limits
    python tools/aws_docs.py api-ref s3tables PutRows
@@ -47,3 +45,7 @@ Always return:
 - Exact AWS service, API operation or CloudFormation type, and `botocore` / `cfn-lint` verified limits (payload sizes, length bounds, enums).
 - Regional availability table (`us-west-2`, `us-east-1`, `eu-west-1`, `ap-northeast-1`).
 - Direct official `https://docs.aws.amazon.com/...` URLs (never fabricated paths).
+
+## Optional remote research
+
+Only after approval of the destination and data, use the AWS Knowledge server at `https://knowledge-mcp.global.api.aws` to verify current guidance.

@@ -16,11 +16,11 @@ Keep `pueo-labs/aws-labs` ahead of genuinely new AWS Data and AI launches while 
 
 ## Deterministic Workflow ($0.00 AWS Spend)
 
-1. **Pull live public AWS What's New Data & AI RSS launches:**
+1. **Use a local RSS fixture by default. Omit the fixture only with explicit approval for live public AWS RSS access.**
    ```bash
-   python tools/aws_research.py whats-new --topic data-ai --limit 25
+   python tools/aws_research.py whats-new --topic data-ai --limit 25 --offline-xml fixture.xml
    ```
-   Pass `--offline-xml <fixture.xml>` for deterministic offline tests.
+   Replace `fixture.xml` with a repository-relative fixture path.
 2. **Diff `cfn-lint` flagship Data & AI resource types against existing labs:**
    ```bash
    python tools/aws_research.py radar-diff --markdown-out /tmp/cfn-coverage.md
