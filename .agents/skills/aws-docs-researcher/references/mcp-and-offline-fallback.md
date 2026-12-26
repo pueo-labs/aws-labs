@@ -2,7 +2,7 @@
 
 ## 1. Connecting Official AWS Knowledge MCP (Zero AWS Account)
 
-`.mcp.json` pre-registers both the official remote AWS Knowledge MCP server and this repo's local stdio MCP server:
+`.mcp.json` registers only the local stdio server. Remote use requires separate operator configuration and approval:
 
 - **Remote Official Docs:** `https://knowledge-mcp.global.api.aws` (`aws-knowledge-mcp-server`)
 - **Local Deterministic Fallback:** `python3 tools/aws_labs_mcp.py` (`aws-labs-local`, tool `aws_docs_and_regional_check`)

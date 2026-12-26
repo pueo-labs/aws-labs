@@ -2,29 +2,11 @@
   "mcpServers": {
     "aws-labs-local": {
       "command": "python3",
-      "args": ["tools/aws_labs_mcp.py"],
-      "description": "Repo-local zero-credential MCP server for cfn-lint schema lookup, botocore wire inspection, policy/FinOps scanning, live AWS What's New radar, and lab validation."
-    },
-    "aws-knowledge-mcp-server": {
-      "type": "http",
-      "url": "https://knowledge-mcp.global.api.aws",
-      "description": "Official public AWS Knowledge MCP server for live AWS docs, What's New, and architecture guidance (no AWS credentials required)."
-    },
-    "aws-pricing-mcp-server": {
-      "command": "uvx",
-      "args": ["awslabs.aws-pricing-mcp-server@latest"],
-      "env": {
-        "FASTMCP_LOG_LEVEL": "ERROR"
-      },
-      "description": "Official AWS Pricing MCP server for real-time AWS list-price lookups and cost modeling."
-    },
-    "aws-iac-mcp-server": {
-      "command": "uvx",
-      "args": ["awslabs.aws-iac-mcp-server@latest"],
-      "env": {
-        "FASTMCP_LOG_LEVEL": "ERROR"
-      },
-      "description": "Official AWS IaC MCP server for CloudFormation/CDK validation, compliance checks, and template authoring."
+      "args": [
+        "-I",
+        "tools/aws_labs_mcp.py"
+      ],
+      "description": "Local schema, pricing and lab checks. RSS requires a local XML fixture."
     }
   }
 }

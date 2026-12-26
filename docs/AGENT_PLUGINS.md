@@ -1,6 +1,6 @@
 # Agent Skills, Plugins & AWS MCP Integration
 
-`pueo-labs/aws-labs` ships **v2.0.0** cross-harness agent customizations built to the open [Agent Skills (`agentskills.io`)](https://agentskills.io) 3-stage progressive-disclosure standard (lean `SKILL.md` + 1-level-deep `references/` + deterministic backing tools + automated selection & execution evals in `.agents/skills/evals.json`), paired with a runnable **13-tool zero-credential stdio MCP server** and official AWS MCP server configs.
+`pueo-labs/aws-labs` ships **v2.0.0** cross-harness agent customizations built to the open [Agent Skills (`agentskills.io`)](https://agentskills.io) 3-stage progressive-disclosure standard (lean `SKILL.md` + 1-level-deep `references/` + deterministic backing tools + automated selection & execution evals in `.agents/skills/evals.json`), paired with a runnable **13-tool zero-credential stdio MCP server** with no external server registration.
 
 ## 1. Seven Progressive-Disclosure Agent Skills (`.agents/skills/`)
 
@@ -20,9 +20,10 @@
 - **Claude Code:** Packaged via `.claude-plugin/plugin.json` (`v2.0.0`) and `.claude-plugin/marketplace.json` (`v2.0.0`).
 - **MCP Servers (`.mcp.json`):**
   - `aws-labs-local` (`python3 tools/aws_labs_mcp.py`, runnable JSON-RPC 2.0 stdio server exposing **13 tools**: `aws_cfn_schema_lookup`, `aws_boto3_operation_lookup`, `aws_whats_new_data_ai`, `aws_policy_and_cost_scan`, `aws_lab_validate_offline`, `aws_lab_list`, `aws_docs_and_regional_check`, `aws_waf_tco_advisor`, `aws_cedar_prove_all`, `aws_radar_diff_and_price_drift`, `aws_cfn_dependency_graph`, `aws_redteam_run`, `aws_architecture_advisor`)
-  - `aws-knowledge-mcp-server` (`https://knowledge-mcp.global.api.aws`, official AWS remote docs & Well-Architected MCP, zero AWS credentials)
-  - `aws-pricing-mcp-server` (`uvx awslabs.aws-pricing-mcp-server@latest`)
-  - `aws-iac-mcp-server` (`uvx awslabs.aws-iac-mcp-server@latest`)
+  - Discovery registers only the local adapter. Start it from the reviewed project root using a dedicated Python environment with the project dependencies already installed. Use a credential-free account and deny outbound access for offline review. The adapter is not a sandbox.
+  - RSS requires a repository-relative XML fixture (up to 2 MiB). Child tools receive a temporary home, no inherited credentials, a 60-second timeout and a 2 MiB stdout limit. SDK shape inspection reads the installed botocore models.
+  - External Knowledge, Pricing and IaC servers are excluded. If an operator needs one, first approve the destination and data, independently review the exact version, hashes and dependencies, then configure a separate restricted host profile. Do not resolve packages on discovery or grant account credentials for public research. If that review is missing, remain local.
+  - The standalone CLI and scheduled workflows have separate network behavior. Use live flags only with explicit permission.
 - **Automated Weekly AWS Radar (`.github/workflows/aws-radar.yml`):** Runs every Monday at 14:00 UTC (`$0` AWS spend) to pull live AWS What's New Data & AI announcements, `radar-diff`, and `price-drift --live-index`, syncing a single pinned Radar Digest GitHub Issue.
 
 ## 3. Automated Skill Evals (`tests/test_skills_plugins_and_evals.py`)

@@ -4,7 +4,7 @@
 Follows awslabs/mcp standards:
 - stdout is reserved exclusively for newline-delimited JSON-RPC 2.0 messages.
 - All logs route strictly to stderr.
-- Exposes live AWS Data & AI research, cfn-lint schema lookup, botocore wire
+- Exposes local AWS Data & AI research, cfn-lint schema lookup, botocore wire
   shape inspection, policy-as-code security/FinOps scanning, lab validation, and
   scaffolding tools with $0.00 AWS spend.
 """
@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -64,12 +67,13 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "aws_whats_new_data_ai",
-        "description": "Fetch and filter recent AWS What's New Data & AI announcements from the public RSS feed (zero AWS credentials).",
+        "description": "Filter a local AWS What's New RSS fixture. No network access.",
         "inputSchema": {
             "type": "object",
+            "required": ["offline_xml"],
             "properties": {
-                "limit": {"type": "integer", "default": 15},
-                "offline_xml": {"type": "string", "description": "Optional local RSS XML fixture path for offline runs."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 15},
+                "offline_xml": {"type": "string", "description": "Required repository-relative XML fixture."},
             },
         },
     },
@@ -186,36 +190,67 @@ TOOLS_SPEC: list[dict[str, Any]] = [
 ]
 
 
+CHILD_TIMEOUT = 60
+MAX_OUTPUT = 2 * 1024 * 1024
+
+
 def _run_py(script_rel: str, args: list[str]) -> dict[str, Any]:
-    proc = subprocess.run(
-        [sys.executable, str(REPO_ROOT / script_rel), *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.stdout.strip().startswith(("{", "[")):
-        try:
-            return {"exit_code": proc.returncode, "data": json.loads(proc.stdout)}
-        except json.JSONDecodeError:
-            pass
-    return {"exit_code": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr}
+    script = (REPO_ROOT / script_rel).resolve()
+    if not script.is_relative_to(REPO_ROOT) or not script.is_file():
+        return {"error": "Local tool unavailable"}
+    with tempfile.TemporaryDirectory() as home:
+        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "PATH") if k in os.environ}
+        env.update(HOME=home, USERPROFILE=home, TMPDIR=home, TEMP=home, TMP=home,
+                   AWS_EC2_METADATA_DISABLED="true", AWS_CONFIG_FILE=os.devnull,
+                   AWS_SHARED_CREDENTIALS_FILE=os.devnull, AWS_DEFAULT_REGION="us-west-2")
+        with subprocess.Popen(
+            [sys.executable, "-I", "-X", "utf8", str(script), *args],
+            cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ) as proc:
+            output = bytearray()
+
+            def read_output() -> None:
+                if proc.stdout is not None:
+                    output.extend(proc.stdout.read(MAX_OUTPUT + 1))
+                    if len(output) > MAX_OUTPUT:
+                        proc.kill()
+
+            reader = threading.Thread(target=read_output, daemon=True)
+            reader.start()
+            try:
+                proc.wait(timeout=CHILD_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                return {"error": "Local tool timed out"}
+            reader.join(timeout=1)
+            if reader.is_alive() or len(output) > MAX_OUTPUT:
+                return {"error": "Local tool exceeded output limit"}
+            if proc.returncode:
+                return {"error": "Local tool failed", "exit_code": proc.returncode}
+            try:
+                return {"exit_code": 0, "data": json.loads(output)}
+            except (UnicodeError, json.JSONDecodeError):
+                return {"error": "Local tool returned invalid JSON"}
 
 
 def _boto3_lookup(service: str, operation: str = "") -> dict[str, Any]:
-    import boto3
+    from botocore.loaders import Loader
+    from botocore.model import ServiceModel
 
-    sess = boto3.Session()
-    avail = sess.get_available_services()
+    loader = Loader(extra_search_paths=[Loader.BUILTIN_DATA_PATH], include_default_search_paths=False)
+    avail = loader.list_available_services("service-2")
     if service not in avail:
         return {"error": f"Unknown botocore service '{service}'", "available_sample": [s for s in avail if service[:3] in s][:10]}
-    client = sess.client(service, region_name="us-west-2")
-    ops = sorted(client.meta.service_model.operation_names)
+    service_model = ServiceModel(loader.load_service_model(service, "service-2"))
+    ops = sorted(service_model.operation_names)
     if not operation:
         return {"service": service, "operation_count": len(ops), "operations": ops}
     if operation not in ops:
         matches = [o for o in ops if operation.lower() in o.lower()][:10]
         return {"error": f"Operation '{operation}' not found on '{service}'", "similar": matches}
-    model = client.meta.service_model.operation_model(operation)
+    model = service_model.operation_model(operation)
     in_shape = model.input_shape
     out_shape = model.output_shape
     return {
@@ -231,6 +266,19 @@ def _boto3_lookup(service: str, operation: str = "") -> dict[str, Any]:
 
 
 def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(arguments, dict) or any(
+        isinstance(value, str) and (value.startswith("-") or chr(0) in value) for value in arguments.values()
+    ):
+        return {"error": "Expected tool values, not command-line options"}
+    schema = next((tool["inputSchema"] for tool in TOOLS_SPEC if tool["name"] == name), None)
+    if schema is not None:
+        if arguments.keys() - schema["properties"].keys() or set(schema.get("required", [])) - arguments.keys():
+            return {"error": "Unexpected or missing argument"}
+        for key, value in arguments.items():
+            expected = schema["properties"][key]
+            allowed = {"integer": (int,), "number": (int, float), "string": (str,), "boolean": (bool,)}
+            if type(value) not in allowed[expected["type"]] or ("enum" in expected and value not in expected["enum"]):
+                return {"error": "Invalid argument value"}
     if name == "aws_cfn_schema_lookup":
         args = ["cfn-schema", "--region", str(arguments.get("region", "us-west-2"))]
         if arguments.get("search"):
@@ -243,12 +291,17 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return _boto3_lookup(str(arguments["service"]), str(arguments.get("operation", "")))
 
     if name == "aws_whats_new_data_ai":
-        args = ["whats-new", "--topic", "data-ai", "--limit", str(int(arguments.get("limit", 15)))]
-        if arguments.get("offline_xml"):
-            xml_path = (REPO_ROOT / str(arguments["offline_xml"])).resolve()
-            if not str(xml_path).startswith(str(REPO_ROOT.resolve()) + "/") or not xml_path.is_file():
-                return {"error": "offline_xml must resolve to an existing file inside the repository"}
-            args.extend(["--offline-xml", str(xml_path)])
+        fixture = arguments.get("offline_xml")
+        limit = arguments.get("limit", 15)
+        if type(limit) is not int or not 1 <= limit <= 100:
+            return {"error": "limit must be between 1 and 100"}
+        if not isinstance(fixture, str) or not fixture or Path(fixture).anchor:
+            return {"error": "offline_xml requires a repository-relative XML fixture"}
+        xml_path = (REPO_ROOT / fixture).resolve()
+        if (not xml_path.is_relative_to(REPO_ROOT) or xml_path.suffix.lower() != ".xml"
+                or not xml_path.is_file() or xml_path.stat().st_size > MAX_OUTPUT):
+            return {"error": "offline_xml must be a bounded XML fixture inside the repository"}
+        args = ["whats-new", "--topic", "data-ai", "--limit", str(limit), "--offline-xml", str(xml_path)]
         return _run_py("tools/aws_research.py", args)
 
     if name == "aws_policy_and_cost_scan":
@@ -309,11 +362,15 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return _run_py("tools/prove_all_cedar.py", [])
 
     if name == "aws_radar_diff_and_price_drift":
-        return {
+        results = {
             "radar_diff": _run_py("tools/aws_research.py", ["radar-diff"]),
             "price_drift": _run_py("tools/aws_research.py", ["price-drift"]),
             "claim_audit": _run_py("tools/aws_research.py", ["claim-audit"]),
         }
+
+        if any("error" in result for result in results.values()):
+            return {"error": "Local research checks failed"}
+        return results
 
     if name == "aws_cfn_dependency_graph":
         slug = str(arguments.get("lab") or "")
@@ -352,9 +409,13 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
+    if not isinstance(req, dict):
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}}
     req_id = req.get("id")
     method = req.get("method", "")
-    params = req.get("params") or {}
+    params = req.get("params", {})
+    if not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}}
 
     if method == "notifications/initialized":
         return None
@@ -372,7 +433,7 @@ def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS_SPEC}}
     if method == "tools/call":
         tname = params.get("name", "")
-        targs = params.get("arguments") or {}
+        targs = params.get("arguments", {})
         try:
             payload = dispatch_tool(tname, targs)
             is_err = "error" in payload or (isinstance(payload.get("exit_code"), int) and payload["exit_code"] != 0)
@@ -384,13 +445,13 @@ def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
                     "isError": is_err,
                 },
             }
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("Tool execution failed for %s", tname)
+        except Exception:
+            logger.error("Local tool execution failed")
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "content": [{"type": "text", "text": json.dumps({"error": str(exc)})}],
+                    "content": [{"type": "text", "text": json.dumps({"error": "Local tool execution failed"})}],
                     "isError": True,
                 },
             }

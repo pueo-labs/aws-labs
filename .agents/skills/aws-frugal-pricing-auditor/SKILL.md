@@ -22,8 +22,9 @@ Enforce honest, dated, single-source list-price estimates across every lab and v
    ```
 2. **Check `pricing/us-west-2.json` snapshot freshness (<= 30 days) and lab alignment:**
    ```bash
-   python tools/aws_research.py price-drift --live-index
+   python tools/aws_research.py price-drift
    ```
+   Add `--live-index` only with explicit approval for a public network request.
 3. **Verify 100% template-to-cost-model resource coverage (Rule 12):**
    ```bash
    python tools/policy_gate.py --strict
