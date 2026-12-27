@@ -33,6 +33,8 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 
 ---
 
+[Compare both offline demos in light and dark modes](docs/catalog-appearance.md). The catalog, workbench and previews share a System, Light or Dark choice.
+
 ## Why This Library Exists
 
 - **Current AWS Data & AI primitives (as of 12-2026, `71.4%` flagship CFN coverage):** Covers Amazon Bedrock AgentCore (`Runtime`, `RuntimeEndpoint`, `Harness`, `Gateway`, `GatewayRule`, `GatewayRateLimit`, `ConfigurationBundle`, `OAuth2CredentialProvider`, `WorkloadIdentity`, Cedar `Policy`, `BrowserCustom`, `CodeInterpreterCustom`, `Evaluator`, `OnlineEvaluationConfig`), Amazon Bedrock Knowledge Bases on `S3_VECTORS` + `EnforcedGuardrailConfiguration`, Amazon S3 Vectors, Amazon S3 Tables (`PutRows` + `TableBucketPolicy`/`TablePolicy`), Amazon S3 Metadata V2, Amazon Aurora DSQL + `AWS::DSQL::Stream` CDC, AWS Entity Resolution (`SchemaMapping`, `MatchingWorkflow`, `IdNamespace`, `IdMappingWorkflow`), AWS Clean Rooms + `CleanRoomsML` (`TrainingDataset`, `IdMappingTable`, `AnalysisTemplate`), Amazon DataZone V2 / SageMaker Unified Studio (`Domain`, `DomainUnit`, `Project`, `PolicyGrant`), Bedrock Automated Reasoning, Data Automation, Intelligent Prompt Routing, Flows, and AWS Lambda Durable Functions.

@@ -40,6 +40,9 @@ jobs:
           test -z "${AWS_SECRET_ACCESS_KEY:-}"
           test -z "${AWS_SESSION_TOKEN:-}"
 
+      - name: Check local catalog appearance policies
+        run: node --test tests/catalog-theme.test.mjs
+
       - name: Run full pytest suite (23 labs, modules, 13-tool MCP, 14-rule WAF gate, Studio & TCO APIs, Stubber, moto CFN)
         run: pytest -v
 

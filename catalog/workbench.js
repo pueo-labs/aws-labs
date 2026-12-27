@@ -1149,33 +1149,7 @@
   runsInput.addEventListener("input", renderPrice);
   if (scenarioSelect) scenarioSelect.addEventListener("change", renderPrice);
 
-  // 3-Way System / Light / Dark Theme Engine
-  const THEME_KEY = "aws-labs-theme";
-  const mqDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : { matches: false, addEventListener: () => {} };
-  const themeButtons = Array.from(document.querySelectorAll("[data-theme-choice]"));
-
-  function applyTheme(choice) {
-    const pref = choice === "light" || choice === "dark" || choice === "system" ? choice : "system";
-    try { localStorage.setItem(THEME_KEY, pref); } catch (_e) {}
-    const resolved = pref === "system" ? (mqDark.matches ? "dark" : "light") : pref;
-    document.documentElement.dataset.theme = resolved;
-    themeButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.themeChoice === pref));
-  }
-
   const qs = new URLSearchParams(window.location.search);
-  const urlTheme = qs.get("theme");
-  let savedTheme = "system";
-  try { savedTheme = localStorage.getItem(THEME_KEY) || "system"; } catch (_e) {}
-  applyTheme(urlTheme || savedTheme);
-  themeButtons.forEach((btn) => btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice)));
-  if (mqDark.addEventListener) {
-    mqDark.addEventListener("change", () => {
-      let cur = "system";
-      try { cur = localStorage.getItem(THEME_KEY) || "system"; } catch (_e) {}
-      if (cur === "system") applyTheme("system");
-    });
-  }
-
   if (qs.get("view") === "graph") activeGraphView = "graph";
   selectLab(qs.get("lab") || LABS[0].slug);
 
