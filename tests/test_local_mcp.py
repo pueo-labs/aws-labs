@@ -63,7 +63,10 @@ def test_fixture_required_and_flags_denied(tmp_path, monkeypatch):
 def test_child_failure_is_bounded_and_redacted(monkeypatch, tmp_path, source, message):
     monkeypatch.setattr(server, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(server, "MAX_OUTPUT", 256)
-    monkeypatch.setattr(server, "CHILD_TIMEOUT", 1)
+    # Only the timeout case should race the clock. On a busy Windows host
+    # interpreter startup alone can otherwise mask the error under test.
+    if message == "timed out":
+        monkeypatch.setattr(server, "CHILD_TIMEOUT", 1)
     (tmp_path / "helper.py").write_text(source)
     result = server._run_py("helper.py", [])
     assert message in result["error"]
