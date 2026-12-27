@@ -84,7 +84,7 @@ def _load_lab_artifacts(lab_dir: Path) -> dict[str, Any]:
             for py in sorted(src_dir.glob("*.py")):
                 source_files.append(
                     {
-                        "path": str(py.relative_to(REPO_ROOT)),
+                        "path": py.relative_to(REPO_ROOT).as_posix(),
                         "content": py.read_text(encoding="utf-8"),
                     }
                 )
@@ -95,7 +95,7 @@ def _load_lab_artifacts(lab_dir: Path) -> dict[str, Any]:
         for fp in sorted(fix_dir.glob("*.json"))[:5]:
             fixtures.append(
                 {
-                    "path": str(fp.relative_to(REPO_ROOT)),
+                    "path": fp.relative_to(REPO_ROOT).as_posix(),
                     "content": fp.read_text(encoding="utf-8"),
                 }
             )
@@ -130,7 +130,7 @@ def _invoke_lab_python(lab_dir: Path, payload: dict[str, Any]) -> dict[str, Any]
                     return {
                         "slug": lab_dir.name,
                         "execution_mode": "real_python_lambda_handler",
-                        "module": str(py.relative_to(REPO_ROOT)),
+                        "module": py.relative_to(REPO_ROOT).as_posix(),
                         "aws_spend_usd": 0.0,
                         "result": result,
                     }
