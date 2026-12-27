@@ -1,6 +1,6 @@
 :root {
   --ink: #142033;
-  --muted: #5b677a;
+  --muted: #435367;
   --paper: #eef3f0;
   --foam: #f7fbf9;
   --accent: #0c6e5f;
@@ -72,7 +72,7 @@ body {
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.72; }
+  50% { opacity: 0.95; }
 }
 
 main {
@@ -174,7 +174,7 @@ button.ghost {
 }
 
 .panel {
-  background: rgba(247, 251, 249, 0.88);
+  background: var(--foam);
   border: 1px solid var(--line);
   padding: 1.1rem 1.15rem 1.25rem;
   animation: rise 450ms ease both;

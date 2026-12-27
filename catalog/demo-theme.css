@@ -1,0 +1,71 @@
+:root { color-scheme: light; --focus: #005d75; --control: #71837c; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #edf5fa;
+  --muted: #b6c7d6;
+  --bg: #101922;
+  --paper: #101922;
+  --foam: #192735;
+  --surface: #192735;
+  --line: #485f70;
+  --control: #849cac;
+  --accent: #67dec6;
+  --accent-deep: #99eedb;
+  --warn-bg: #372b13;
+  --warn-ink: #ffe09b;
+  --deny: #ffb4b4;
+  --danger: #ffb4b4;
+  --allow: #86ead7;
+  --focus: #ffda80;
+}
+.top { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; justify-content: space-between; }
+.container .top { margin-bottom: 1.25rem; }
+.top a { color: var(--accent); font-weight: 600; }
+.theme-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  background: var(--surface, var(--foam));
+}
+.theme-toggle button {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: .85rem;
+  font-weight: 600;
+  padding: .35rem .65rem;
+}
+.theme-toggle button.active {
+  background: var(--accent);
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+:root :focus-visible, .switch input:focus-visible + .track {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+select, input, button.ghost { border-color: var(--control); }
+select, input, button { max-width: 100%; }
+button, .trace, .output, code { overflow-wrap: anywhere; }
+.grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.track { flex-shrink: 0; border: 1px solid var(--control); }
+.track::after { top: 2px; left: 2px; }
+button:disabled { cursor: not-allowed; border: 1px dashed var(--control); }
+[data-theme="dark"] .panel, [data-theme="dark"] .metric { background: #1e3140; }
+[data-theme="dark"] button:not(.ghost, .primary, .danger, .steps button, .theme-toggle button) {
+  background: #30495a;
+}
+[data-theme="dark"] button.primary, [data-theme="dark"] .theme-toggle button.active { color: #092d29; }
+[data-theme="dark"] button.danger { background: #472329; border-color: #e48c92; }
+[data-theme="dark"] .track::after { background: #112330; }
+[data-theme="dark"] .atmosphere {
+  background: radial-gradient(ellipse at 80% 0, #17374a, transparent 55%), var(--paper);
+}
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere, .sim-badge, .hero, .panel { animation: none; }
+  button, .track, .track::after { transition: none; }
+  button:hover { transform: none; }
+}

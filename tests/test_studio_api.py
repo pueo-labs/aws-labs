@@ -145,6 +145,7 @@ def test_studio_tco_calculator_and_fixed_invokes(studio_base_url: str) -> None:
     )
     assert status == 200, dur
     assert dur["execution_mode"] == "real_python_lambda_handler"
+    assert dur["module"].startswith("labs/lambda-durable-agent/")
 
     status, ac = _req(
         f"{studio_base_url}/api/lab/agentcore/invoke",
@@ -158,4 +159,6 @@ def test_studio_tco_calculator_and_fixed_invokes(studio_base_url: str) -> None:
     status, art = _req(f"{studio_base_url}/api/lab/agentcore-member-services/artifacts")
     assert status == 200
     paths = [s["path"] for s in art["sources"]]
+    assert all(item["path"].startswith("labs/agentcore-member-services/") and "\\" not in item["path"]
+               for item in art["sources"] + art["fixtures"])
     assert any("backend/" in p for p in paths) and any("webapp/" in p for p in paths)

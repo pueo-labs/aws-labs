@@ -2,15 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="../theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Member Operations Desk · Simulated offline preview</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="../demo-theme.css" />
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
   <header class="top">
     <a class="back" href="../index.html">Catalog</a>
     <span class="sim-badge" title="No AWS calls are made">Simulated offline preview</span>
+    <div class="theme-toggle" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="system">System</button>
+      <button type="button" data-theme-choice="light">Light</button>
+      <button type="button" data-theme-choice="dark">Dark</button>
+    </div>
   </header>
 
   <main>

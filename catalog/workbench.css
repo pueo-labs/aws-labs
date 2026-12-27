@@ -246,7 +246,10 @@ body {
   cursor: pointer;
 }
 .theme-toggle button:hover { color: #f3f6f9; }
+.theme-toggle button:focus-visible { outline: 2px solid #ffcc80; outline-offset: -2px; }
 .theme-toggle button.active {
+  text-decoration: underline;
+  text-underline-offset: .2em;
   background: #2f3f52;
   color: #ffffff;
 }
@@ -515,7 +518,9 @@ body {
   border-color: var(--danger-border);
 }
 .sim-actions button:disabled {
-  opacity: 0.45;
+  background: var(--surface-alt);
+  color: var(--muted);
+  border: 1px dashed currentColor;
   cursor: not-allowed;
 }
 

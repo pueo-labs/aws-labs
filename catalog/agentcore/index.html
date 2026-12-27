@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="../theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AgentCore Equipment Checkout Desk (Simulated Offline Preview)</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="../demo-theme.css" />
 </head>
 <body>
   <header class="banner" role="banner">
@@ -13,6 +15,14 @@
   </header>
 
   <main class="container">
+    <nav class="top" aria-label="Catalog and appearance">
+      <a href="../index.html">Catalog</a>
+      <div class="theme-toggle" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="system">System</button>
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+      </div>
+    </nav>
     <h1>AgentCore: Governed Equipment Checkout Desk</h1>
     <p class="subtitle">Northwind Synthetic Broadcast Gear Cage · Compare Model-Only vs Managed Harness + Gateway + Cedar Policy <code>ENFORCE</code>.</p>
 
