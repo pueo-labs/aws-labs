@@ -1,6 +1,6 @@
 # AWS Labs Agent Instructions
 
-This repository (`pueo-labs/aws-labs`) is a curated, frugal, Well-Architected Infrastructure-as-Code library of 15 reference prototypes and pilot blueprints showcasing the latest AWS Data and AI services across realistic fictional industry scenarios.
+This repository (`pueo-labs/aws-labs`) is a curated, frugal, Well-Architected Infrastructure-as-Code library of 23 reference prototypes and pilot blueprints showcasing the latest AWS Data and AI services across realistic fictional industry scenarios.
 
 ## Non-Negotiable Principles
 
@@ -14,7 +14,7 @@ This repository (`pueo-labs/aws-labs`) is a curated, frugal, Well-Architected In
 ## Available Agent Skills (`.agents/skills/` - 7 Progressive-Disclosure Skills)
 
 - `aws-docs-researcher`: Look up official AWS documentation, exact `botocore` API reference shapes/limits, and multi-Region CloudFormation resource availability (`tools/aws_docs.py` + `aws-knowledge-mcp-server`).
-- `aws-well-architected-architect`: Run 6-pillar AWS Well-Architected reviews, 14-rule Policy-as-Code + SARIF 2.1.0 gates, 4-lab Cedar formal proofs, and scale TCO tradeoff analysis (`tools/policy_gate.py`, `tools/prove_all_cedar.py`, `tools/lab_ctl.py`).
+- `aws-well-architected-architect`: Run 6-pillar AWS Well-Architected reviews, 14-rule Policy-as-Code + SARIF 2.1.0 gates, 5-lab Cedar formal proofs, and scale TCO tradeoff analysis (`tools/policy_gate.py`, `tools/prove_all_cedar.py`, `tools/lab_ctl.py`).
 - `aws-whats-new-radar`: Scan live AWS What's New Data & AI RSS launches and run `radar-diff` against `cfn-lint` schemas.
 - `aws-cfn-schema-architect`: Author and lint least-privilege, WAF-hardened CloudFormation templates with resolved parameters.
 - `aws-frugal-pricing-auditor`: Audit dated list-price cards, `pricing/us-west-2.json` multi-meter SKUs, and `price-drift` freshness.
@@ -37,7 +37,7 @@ python tools/aws_research.py radar-diff
 python tools/aws_research.py price-drift
 python tools/aws_research.py claim-audit
 
-# Full WAF Policy-as-Code (+ SARIF 2.1.0), 4-lab Cedar proofs, 15-lab suite & MCP server
+# Full WAF Policy-as-Code (+ SARIF 2.1.0), 5-lab Cedar proofs, 23-lab suite & MCP server
 python tools/policy_gate.py --strict --sarif /tmp/aws-labs-waf.sarif
 python tools/prove_all_cedar.py
 python tools/lab_ctl.py validate-all --run-id AgentCheck01
