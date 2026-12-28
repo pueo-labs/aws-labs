@@ -1,0 +1,909 @@
+{
+  "schema_version": "1.0.0",
+  "issue_ref": "#34",
+  "baseline_commit": "ab4849ae7e16348f96f441856839f549a388454c",
+  "reviewed_date": "2026-12-28",
+  "standards_references": [
+    {
+      "title": "NSA Advisory on Immediate Transition to Post-Quantum Cryptography",
+      "url": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/",
+      "note": "Motivates prioritized cryptographic inventory and migration planning without claiming unsupported algorithms."
+    },
+    {
+      "title": "NIST IR 8547 (Transition to Post-Quantum Cryptography Standards)",
+      "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+      "note": "Risk-first deprecation roadmap and crypto-agility guidance separating confidentiality (KEX) from authentication/signatures."
+    },
+    {
+      "title": "IETF RFC 10024 (ML-KEM Hybrid Key Exchange in TLS 1.3)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc10024",
+      "note": "Governs hybrid ML-KEM TLS 1.3 key-exchange groups (such as X25519MLKEM768) strictly separate from peer X.509/JWT authentication."
+    }
+  ],
+  "live_pilot_policy": {
+    "authorized": false,
+    "executed": false,
+    "candidate_lab": "agentcore",
+    "qualification_path": "Reuse Issue #1 qualification path (labs/agentcore) with --sandbox-confirm yes-sandbox, 12-digit --allowed-account-id, bounded RunId, and 3-valued verify_clean teardown.",
+    "estimated_cost_note": "Approximately $0.021 single bounded run / $0.00 idle day (unmeasured 2026-12-24 list-price estimate; requires separate operator authorization and AWS Budget cap before any deploy).",
+    "observable_evidence_requirements": [
+      "Record exact regional endpoint hostname, AWS Region, UTC timestamp, and local client TLS library/OpenSSL/AWS-LC version.",
+      "Capture independently negotiated TLS 1.3 version and key-exchange group (e.g. X25519MLKEM768 vs X25519) directly from handshake telemetry rather than inferring from HTTPS or HTTP 200.",
+      "Record peer X.509 leaf/chain signature algorithms and (for Cognito/BFF hops) decoded JWT header alg/kid separately from TLS key exchange.",
+      "Bind the redacted observation receipt to the deployed template SHA-256 digest and passing 3-valued verify_clean teardown receipt."
+    ]
+  },
+  "re_evaluation_triggers": [
+    "Before promoting any lab from offline_validated to an authorized regulated or confidential-data live pilot.",
+    "When AWS publishes service-level RFC 10024 hybrid ML-KEM TLS group support or PQ signature support for Cognito, API Gateway, KMS, S3, Bedrock, AgentCore, or Aurora DSQL.",
+    "When botocore, Python ssl/OpenSSL, or AWS-LC defaults change offered TLS 1.3 hybrid key-exchange groups.",
+    "When NIST IR 8547 or CNSA 2.0 deprecation milestones update timeline requirements for long-lived keys, KMS CMKs, or release artifact signing.",
+    "When adding a new lab, reusable module, customer-managed KMS key, or external OAuth2/JWT issuer to the repository."
+  ],
+  "hops": [
+    {
+      "hop_id": "module:frugal-serverless-web-bff:browser-to-http-api",
+      "scope_id": "module:frugal-serverless-web-bff",
+      "scope_kind": "module",
+      "caller": "browser_client",
+      "service": "Amazon API Gateway HTTP API + Amazon Cognito JWT Authorizer",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic fixtures in repo; interactive authenticated session traffic if deployed as pilot BFF",
+      "data_lifetime": "60-minute access/ID JWT validity; stateless HTTP proxy; 1-day CloudWatch Logs",
+      "transport_provider": "AWS-managed API Gateway HTTP API TLS edge",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "HTTPS execute-api endpoint by default; CFN template cannot pin RFC 10024 TLS groups"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS-managed X.509 WebPKI cert + Amazon Cognito RS256 JWKS JWT Authorizer",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Cognito JWKS signing keys (RS256) and execute-api TLS cert; template controls LITE tier, admin-create-only, 60m validity, and issuer/audience pin"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "CloudWatch Logs AWS-owned encryption (1-day retention)",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox_1d_logs"
+      },
+      "managed_service_boundary": "AWS owns API Gateway TLS termination and Cognito JWT signing algorithms; customer controls token TTL, issuer/audience, and throttling."
+    },
+    {
+      "hop_id": "local:architecture-studio:loopback-ui",
+      "scope_id": "local:architecture-studio",
+      "scope_kind": "local",
+      "caller": "local_browser_loopback",
+      "service": "Local Python Architecture Studio (tools/lab_ctl.py on 127.0.0.1)",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "100% synthetic local repository fixtures; zero AWS credentials or cloud egress",
+      "data_lifetime": "Ephemeral in-memory process session",
+      "transport_provider": "Localhost loopback HTTP (127.0.0.1 only, offline by design)",
+      "region": "local-offline",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unsupported",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "Loopback-only offline UI; never exposed to network or live AWS endpoints"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "Local loopback binding (127.0.0.1) + read-only path allowlist",
+        "cryptographic_posture": "non_cryptographic_policy",
+        "capability": "unsupported",
+        "service_controls": "Operator local machine boundary only; zero AWS auth or remote credentials"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Local git working tree only (no cloud storage)",
+        "kms_key_ownership": "not_applicable",
+        "key_rotation": "not_applicable",
+        "backup_policy": "none_local_offline_only"
+      },
+      "managed_service_boundary": "Entirely local; remains strictly offline with zero AWS managed-service dependency."
+    },
+    {
+      "hop_id": "release:artifact-signing:git-and-ci-artifacts",
+      "scope_id": "release:artifact-signing",
+      "scope_kind": "release",
+      "caller": "maintainer_and_github_actions",
+      "service": "Git commits, SHA-pinned GitHub Actions workflows, and SHA-256 template digests",
+      "traffic_scope": "release_and_artifact_signing",
+      "data_classification": "Public repository code, IaC templates, and digest-bound claim metadata",
+      "data_lifetime": "Long-lived repository history and release integrity evidence",
+      "transport_provider": "GitHub HTTPS/SSH transport (outside AWS sandbox scope)",
+      "region": "global-github",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "design_only",
+        "policy_floor": "GitHub TLS endpoint controlled by GitHub; template integrity verified locally via SHA-256"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "Classical Git/SSH/GPG commit signatures + SHA-256 template digest binding (render_claims.py)",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "GitHub controls platform TLS and Actions OIDC; maintainer controls commit/tag signing and commit-SHA pinning of workflow actions"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Git repository objects (public source, zero secrets)",
+        "kms_key_ownership": "not_applicable",
+        "key_rotation": "maintainer_ssh_gpg_key_lifecycle",
+        "backup_policy": "git_history_public_source"
+      },
+      "managed_service_boundary": "Release integrity is distinct from runtime AWS sandbox traffic; long-lived artifact signatures require PQ signature standards (ML-DSA/SLH-DSA) when Git/Sigstore ecosystems adopt them."
+    },
+    {
+      "hop_id": "agentcore:operator-to-agentcore-gateway",
+      "scope_id": "agentcore",
+      "scope_kind": "lab",
+      "caller": "operator_cli_and_harness",
+      "service": "Amazon Bedrock AgentCore Gateway + PolicyEngine (Cedar) + Lambda",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic broadcast equipment checkout fixtures (Issue #1 qualification candidate)",
+      "data_lifetime": "Ephemeral bounded sandbox run; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed Bedrock AgentCore and Lambda TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS SDK HTTPS defaults; no live TLS group observed yet"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server cert + Cedar ENFORCE policy",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages AgentCore/Lambda TLS certs and STS/SigV4; lab controls IAM role scope and Cedar authorization rules"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "CloudWatch Logs AWS-owned encryption (<= 7d retention); no persistent DB",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox_verified_teardown"
+      },
+      "managed_service_boundary": "AWS controls AgentCore Gateway/Harness/Lambda TLS termination and internal service-to-service hops; lab controls Cedar policy and IAM least privilege."
+    },
+    {
+      "hop_id": "agentcore-browser-online-eval:browser-signing-and-s3",
+      "scope_id": "agentcore-browser-online-eval",
+      "scope_kind": "lab",
+      "caller": "agentcore_browser_and_evaluator",
+      "service": "Amazon Bedrock AgentCore BrowserCustom (BrowserSigning) + OnlineEvaluationConfig + Amazon S3 + Lambda",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic travel supplier fare compliance checks and 1-day S3 recordings",
+      "data_lifetime": "1-day S3 recording lifecycle expiry; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed AgentCore BrowserCustom outbound PUBLIC network + S3 TLS endpoint",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; BrowserCustom outbound TLS depends on remote web targets"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AgentCore BrowserSigning (Web Bot Auth HTTP Message Signatures) + IAM SigV4 + X.509 server certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages BrowserSigning keys and S3/AgentCore certs; lab enables BrowserSigning and scopes S3 recording prefix"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + 1-day lifecycle expiry",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3_recordings"
+      },
+      "managed_service_boundary": "AWS manages headless browser TLS stack and Web Bot Auth signing keys; third-party web targets control their own TLS group support."
+    },
+    {
+      "hop_id": "agentcore-code-interpreter:sandbox-and-evaluator",
+      "scope_id": "agentcore-code-interpreter",
+      "scope_kind": "lab",
+      "caller": "operator_and_evaluator_lambda",
+      "service": "Amazon Bedrock AgentCore CodeInterpreterCustom (SANDBOX) + Evaluator + Lambda",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic retail demand forecasting datasets",
+      "data_lifetime": "Ephemeral SANDBOX container session (zero internet egress); 7-day Logs",
+      "transport_provider": "AWS-managed AgentCore and Lambda TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "NetworkMode=SANDBOX blocks outbound internet egress; AWS API hop uses SDK HTTPS defaults"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server cert",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages AgentCore endpoint certificates and sandbox isolation; lab enforces SANDBOX mode via policy gate"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Ephemeral interpreter workspace + CloudWatch Logs AWS-owned encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox"
+      },
+      "managed_service_boundary": "AWS controls AgentCore CodeInterpreterCustom control plane and internal sandbox transport; lab enforces zero-egress NetworkMode=SANDBOX."
+    },
+    {
+      "hop_id": "agentcore-gateway-rules-oauth:gateway-and-oauth2-provider",
+      "scope_id": "agentcore-gateway-rules-oauth",
+      "scope_kind": "lab",
+      "caller": "agentcore_gateway_and_lambda",
+      "service": "Amazon Bedrock AgentCore Gateway + GatewayRule + OAuth2CredentialProvider + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic wealth advisory fixtures in repo; partner OAuth2 tokens and regulated advisory traffic if promoted",
+      "data_lifetime": "Short-lived OAuth2 access tokens; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed AgentCore Gateway TLS + external OAuth2 authorization server TLS",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "HTTPS OAuth2 issuer/token endpoints configured; no negotiated TLS group verified"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "OAuth2 bearer tokens (CustomOauth2 OAuth2CredentialProvider) + AWS IAM SigV4 + X.509 certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "External OAuth2 IdP controls token signing algorithms (classical RSA/ECDSA); AWS manages AgentCore token vault storage"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "AgentCore managed credential provider storage + CloudWatch Logs AWS-owned",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "external_idp_and_aws_managed",
+        "backup_policy": "none_ephemeral_sandbox"
+      },
+      "managed_service_boundary": "AWS manages AgentCore Gateway and OAuth2CredentialProvider secret envelope; partner IdP controls OAuth2 TLS and token signatures."
+    },
+    {
+      "hop_id": "agentcore-gateway-traffic-governance:runtime-identity-gateway-s3",
+      "scope_id": "agentcore-gateway-traffic-governance",
+      "scope_kind": "lab",
+      "caller": "agentcore_runtime_endpoint",
+      "service": "Amazon Bedrock AgentCore Runtime + WorkloadIdentity + Gateway (GatewayRateLimit + Cedar) + Amazon S3 + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic telecom B2B fixtures in repo; multi-tenant enterprise traffic if promoted",
+      "data_lifetime": "1-day S3 artifact expiry; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed AgentCore Runtime/Gateway and S3 TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; AgentCore internal transport is AWS-managed"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AgentCore WorkloadIdentity + AWS IAM SigV4 + Cedar PolicyEngine ENFORCE",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages WorkloadIdentity credentials and endpoint TLS certs; lab configures RPM/TPM GatewayRateLimit and Cedar rules"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + 1-day lifecycle expiry",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3"
+      },
+      "managed_service_boundary": "AWS controls RuntimeEndpoint/Gateway TLS termination and WorkloadIdentity issuance; lab controls Cedar rules and rate caps."
+    },
+    {
+      "hop_id": "agentcore-member-services:bff-cognito-apigw",
+      "scope_id": "agentcore-member-services",
+      "scope_kind": "lab",
+      "caller": "browser_or_operator_client",
+      "service": "Amazon API Gateway HTTP API + Amazon Cognito (LITE) JWT Authorizer",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic credit union fixtures in repo; regulated financial member data if promoted",
+      "data_lifetime": "60-minute Cognito JWT; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed API Gateway HTTP API and Cognito TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "HTTPS execute-api and cognito-idp endpoints; prior 2026-12-21 live baseline did not capture TLS group telemetry"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "Amazon Cognito RS256 JWKS JWT + AWS-managed X.509 WebPKI certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS controls Cognito JWKS RS256 signing and API Gateway TLS termination; lab controls LITE tier and admin-create-only"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Cognito service-managed directory encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox"
+      },
+      "managed_service_boundary": "AWS controls API Gateway TLS policy and Cognito JWT signature algorithms; customer cannot opt into PQ JWT signing today."
+    },
+    {
+      "hop_id": "agentcore-member-services:lambda-agentcore-dynamodb",
+      "scope_id": "agentcore-member-services",
+      "scope_kind": "lab",
+      "caller": "bff_lambda_and_agentcore_harness",
+      "service": "Amazon Bedrock AgentCore Gateway (Cedar ENFORCE) + Amazon DynamoDB + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic credit union ledger fixtures; high HNDL risk if promoted to real financial records",
+      "data_lifetime": "Ephemeral sandbox table deleted on teardown",
+      "transport_provider": "AWS-managed Lambda, Bedrock AgentCore, and DynamoDB TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS SDK HTTPS defaults; negotiated RFC 10024 group unmeasured"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + Cedar ENFORCE policy",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS controls DynamoDB/AgentCore TLS certs and STS credentials; lab controls IAM and Cedar policies"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "DynamoDB AWS-owned AES-256 SSE",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox_pit_disabled"
+      },
+      "managed_service_boundary": "AWS owns DynamoDB and AgentCore data-plane TLS and AWS-owned encryption keys; CMK migration required before regulated production."
+    },
+    {
+      "hop_id": "aurora-dsql-ledger:lambda-to-dsql",
+      "scope_id": "aurora-dsql-ledger",
+      "scope_kind": "lab",
+      "caller": "occ_ledger_lambda",
+      "service": "Amazon Aurora DSQL (AWS::DSQL::Cluster)",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic payment clearing fixtures in repo; financial ledger transactions if promoted",
+      "data_lifetime": "Ephemeral sandbox cluster (DeletionProtectionEnabled=false)",
+      "transport_provider": "PostgreSQL wire protocol over TLS to AWS-managed Aurora DSQL endpoint",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "Aurora DSQL mandates TLS + IAM auth; PQ key-exchange group depends on PostgreSQL client TLS library and DSQL endpoint"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "Aurora DSQL IAM Auth Token (short-lived SigV4 query token, zero static passwords) + X.509 server cert",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages DSQL server certificates and IAM token validation; lab avoids static DB passwords"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Aurora DSQL service-managed encryption at rest",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox"
+      },
+      "managed_service_boundary": "AWS manages Aurora DSQL TLS termination and storage encryption; customer controls client TLS library and IAM role scope."
+    },
+    {
+      "hop_id": "bedrock-automated-reasoning:lambda-to-bedrock-guardrail",
+      "scope_id": "bedrock-automated-reasoning",
+      "scope_kind": "lab",
+      "caller": "underwriting_lambda",
+      "service": "Amazon Bedrock Automated Reasoning Policy + Guardrail",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic insurance underwriting rules in repo; confidential policyholder underwriting if promoted",
+      "data_lifetime": "Stateless inference call; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed Amazon Bedrock Runtime TLS endpoint",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS SDK HTTPS to bedrock-runtime; no observed handshake receipt"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server cert",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Bedrock TLS certificates and SMT verification engine; lab scopes IAM role to guardrail ARN"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Bedrock service-managed policy storage + CloudWatch Logs AWS-owned",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_stateless_sandbox"
+      },
+      "managed_service_boundary": "AWS controls Bedrock Runtime TLS termination and model/guardrail execution enclave."
+    },
+    {
+      "hop_id": "bedrock-data-automation:lambda-bda-s3-dynamodb",
+      "scope_id": "bedrock-data-automation",
+      "scope_kind": "lab",
+      "caller": "claims_intake_lambda",
+      "service": "Amazon Bedrock Data Automation + Amazon S3 + Amazon DynamoDB",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic property claim documents in repo; confidential multimodal claims if promoted",
+      "data_lifetime": "1-day S3 object lifecycle; ephemeral DynamoDB table",
+      "transport_provider": "AWS-managed Bedrock Data Automation, S3, and DynamoDB TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; BDA/DynamoDB use SDK HTTPS defaults"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages service TLS certs and STS tokens; lab enforces bucket TLS-only deny and least-privilege IAM"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + DynamoDB AWS-owned AES-256",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3_and_sandbox_ddb"
+      },
+      "managed_service_boundary": "AWS controls Bedrock Data Automation processing plane, S3/DynamoDB TLS endpoints, and AWS-owned keys."
+    },
+    {
+      "hop_id": "bedrock-flows-orchestration:flow-to-guardrail-and-lambda",
+      "scope_id": "bedrock-flows-orchestration",
+      "scope_kind": "lab",
+      "caller": "bedrock_flow_alias",
+      "service": "Amazon Bedrock Flow + Guardrail + AWS Lambda",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic energy grid dispatch telemetry",
+      "data_lifetime": "Stateless DAG execution; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed Bedrock Flows internal orchestration + Lambda invoke TLS",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS-managed internal Bedrock Flows transport; not directly observable by customer"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM service role + SigV4 (HMAC-SHA256)",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages internal Bedrock-to-Lambda invocation transport and credentials; lab scopes IAM execution role"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Bedrock Flow definitions service-managed + CloudWatch Logs AWS-owned",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_stateless_sandbox"
+      },
+      "managed_service_boundary": "AWS fully controls internal Flow node-to-node TLS; customer controls IAM role and Guardrail version pin."
+    },
+    {
+      "hop_id": "bedrock-intelligent-routing:client-to-prompt-router",
+      "scope_id": "bedrock-intelligent-routing",
+      "scope_kind": "lab",
+      "caller": "operator_sdk_client",
+      "service": "Amazon Bedrock IntelligentPromptRouter + ApplicationInferenceProfile + Prompt",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic B2B support ticket prompts",
+      "data_lifetime": "Stateless prompt routing invocation",
+      "transport_provider": "AWS-managed Amazon Bedrock Runtime TLS endpoint",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS SDK HTTPS defaults; no live handshake receipt"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server cert",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Bedrock TLS cert and internal cross-model routing between Nova Lite and Nova Pro"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Bedrock PromptVersion service-managed storage",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_stateless_sandbox"
+      },
+      "managed_service_boundary": "AWS controls Bedrock Runtime TLS edge and internal router-to-foundation-model hops."
+    },
+    {
+      "hop_id": "bedrock-kb-s3vectors:kb-to-s3-s3vectors-guardrail",
+      "scope_id": "bedrock-kb-s3vectors",
+      "scope_kind": "lab",
+      "caller": "bedrock_knowledge_base_and_lambda",
+      "service": "Amazon Bedrock KnowledgeBase (EnforcedGuardrailConfiguration) + Amazon S3 + Amazon S3 Vectors",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic legal compliance corpus in repo; confidential legal/regulatory corpora if promoted",
+      "data_lifetime": "1-day S3 source lifecycle; ephemeral VectorBucket deleted on teardown",
+      "transport_provider": "AWS-managed Bedrock KB, S3, and S3 Vectors TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy and S3Vectors VectorBucketPolicy deny aws:SecureTransport=false; TLS KEX group unmeasured"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + aws:SourceAccount/SourceArn service role conditions",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Bedrock/S3/S3Vectors TLS certs; lab enforces SecureTransport deny and Guardrail policy"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + S3 Vectors service-managed encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3_and_sandbox_vectors"
+      },
+      "managed_service_boundary": "AWS manages Bedrock KB ingestion/retrieval plane and S3 Vectors encryption; CMK evaluation required for regulated legal data."
+    },
+    {
+      "hop_id": "clean-rooms-ml-id-mapping:cleanrooms-er-s3",
+      "scope_id": "clean-rooms-ml-id-mapping",
+      "scope_kind": "lab",
+      "caller": "clean_rooms_and_er_workflows",
+      "service": "AWS Clean Rooms + CleanRoomsML + AWS Entity Resolution + AWS Glue + Amazon S3 + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic hashed retail audience fixtures in repo; multi-party hashed identity data if promoted",
+      "data_lifetime": "1-day S3 staging lifecycle; ephemeral collaboration deleted on teardown",
+      "transport_provider": "AWS-managed Clean Rooms, Entity Resolution, Glue, and S3 TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; internal Clean Rooms / Entity Resolution hops are AWS-managed"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + Clean Rooms Membership/AnalysisTemplate rules",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Clean Rooms cryptographic compute boundaries and service certs; lab controls hashed schema mapping and IAM"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + Clean Rooms service-managed workspace encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3"
+      },
+      "managed_service_boundary": "AWS controls Clean Rooms / Entity Resolution internal service-to-service TLS and multi-party compute isolation."
+    },
+    {
+      "hop_id": "clean-rooms-privacy-analytics:cleanrooms-dp-s3",
+      "scope_id": "clean-rooms-privacy-analytics",
+      "scope_kind": "lab",
+      "caller": "clean_rooms_collaboration",
+      "service": "AWS Clean Rooms (Differential Privacy) + AWS Glue + Amazon S3",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic healthcare/retail cohort fixtures in repo; privacy-sensitive multi-party cohorts if promoted",
+      "data_lifetime": "1-day S3 lifecycle; ephemeral collaboration",
+      "transport_provider": "AWS-managed Clean Rooms, Glue, and S3 TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; Clean Rooms internal TLS is AWS-managed"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + Clean Rooms Membership & PrivacyBudgetTemplate",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Clean Rooms TLS certs and DP query engine; lab configures epsilon privacy budget and S3 TLS deny"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + 1-day lifecycle expiry",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3"
+      },
+      "managed_service_boundary": "AWS controls Clean Rooms query plane and internal transport; differential privacy bounds output leakage but does not alter TLS or signature cryptography."
+    },
+    {
+      "hop_id": "datazone-unified-governance:datazone-glue-s3-lambda",
+      "scope_id": "datazone-unified-governance",
+      "scope_kind": "lab",
+      "caller": "datazone_project_and_lambda",
+      "service": "Amazon DataZone (V2 Domain/Project/PolicyGrant) + AWS Glue + Amazon S3 + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic financial data mesh metadata in repo; regulated enterprise catalog metadata if promoted",
+      "data_lifetime": "1-day S3 data product lifecycle; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed DataZone, Glue, and S3 TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "unknown",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; DataZone API uses SDK HTTPS defaults"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + DataZone PolicyGrant authorization",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages DataZone/Glue/S3 TLS certs and IAM federation; lab controls DomainUnit hierarchy and PolicyGrant boundaries"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + DataZone service-managed catalog storage",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3"
+      },
+      "managed_service_boundary": "AWS controls DataZone V2 control plane TLS and catalog storage keys; customer controls IAM and DataZone grants."
+    },
+    {
+      "hop_id": "dsql-cdc-iceberg-stream:dsql-kinesis-lambda-s3tables",
+      "scope_id": "dsql-cdc-iceberg-stream",
+      "scope_kind": "lab",
+      "caller": "dsql_cdc_stream_and_lambda",
+      "service": "Amazon Aurora DSQL (Stream) + Amazon Kinesis Data Streams + Amazon S3 Tables (PutRows) + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic trade surveillance events in repo; regulated capital markets audit stream if promoted",
+      "data_lifetime": "24-hour Kinesis stream retention; ephemeral Iceberg table in sandbox (long-lived if promoted)",
+      "transport_provider": "AWS-managed DSQL Stream, Kinesis, Lambda ESM, and S3 Tables TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS-managed internal DSQL-to-Kinesis and Lambda-to-S3Tables HTTPS hops; TLS KEX group unmeasured"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + dsql.amazonaws.com SourceAccount trust + S3Tables TablePolicy",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages internal CDC stream transport and service certs; lab scopes IAM role and S3 Tables bucket/table policies"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "Kinesis KMS (alias/aws/kinesis) + S3 Tables service-managed Iceberg encryption",
+        "kms_key_ownership": "aws_managed",
+        "key_rotation": "aws_managed_annual_kms_rotation",
+        "backup_policy": "24h_kinesis_retention_ephemeral_sandbox_iceberg"
+      },
+      "managed_service_boundary": "AWS owns alias/aws/kinesis KMS key policy and internal CDC transport; customer must evaluate KMS CMK before regulated trade retention."
+    },
+    {
+      "hop_id": "entity-resolution-patient-dedup:er-glue-s3-s3tables",
+      "scope_id": "entity-resolution-patient-dedup",
+      "scope_kind": "lab",
+      "caller": "entity_resolution_workflow_and_lambda",
+      "service": "AWS Entity Resolution + AWS Glue + Amazon S3 + Amazon S3 Tables + Lambda",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic hashed patient fixtures in repo; high HNDL risk if promoted to real healthcare MPI/PHI",
+      "data_lifetime": "1-day S3 staging lifecycle; ephemeral S3 Tables MPI table in sandbox",
+      "transport_provider": "AWS-managed Entity Resolution, Glue, S3, and S3 Tables TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; Entity Resolution and S3 Tables hops use AWS-managed TLS"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + S3Tables TableBucketPolicy",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Entity Resolution execution plane and service certs; lab enforces Hashed PII schema mapping and IAM scoping"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + S3 Tables service-managed encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3_and_sandbox_mpi"
+      },
+      "managed_service_boundary": "AWS controls Entity Resolution and S3 Tables internal TLS and AWS-owned keys; HIPAA/PHI promotion requires CMK and observed TLS verification."
+    },
+    {
+      "hop_id": "lambda-durable-agent:lambda-bedrock-dynamodb",
+      "scope_id": "lambda-durable-agent",
+      "scope_kind": "lab",
+      "caller": "durable_checkpoint_lambda",
+      "service": "AWS Lambda (DurableConfig) + Amazon Bedrock Converse + Amazon DynamoDB",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic pharma regulatory review fixtures in repo; regulated clinical approvals if promoted",
+      "data_lifetime": "Durable checkpoint state during bounded HITL wait; ephemeral DynamoDB table",
+      "transport_provider": "AWS-managed Lambda, Bedrock Runtime, and DynamoDB TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "AWS SDK HTTPS defaults; DurableConfig checkpoint transport is AWS-managed"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Lambda Durable checkpoint storage/transport and Bedrock/DynamoDB certs; lab scopes IAM role"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "DynamoDB AWS-owned AES-256 SSE + Lambda Durable service-managed checkpoint encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox"
+      },
+      "managed_service_boundary": "AWS controls Lambda DurableConfig checkpoint encryption and service TLS; customer controls DynamoDB billing mode and IAM."
+    },
+    {
+      "hop_id": "regulated-claims-copilot:5plane-claims-pipeline",
+      "scope_id": "regulated-claims-copilot",
+      "scope_kind": "lab",
+      "caller": "claims_copilot_runtime_and_durable_lambda",
+      "service": "Amazon S3 Vectors + Amazon Bedrock (Automated Reasoning Guardrail) + Amazon Bedrock AgentCore (Runtime/Gateway/Cedar) + Amazon Aurora DSQL + Amazon S3 + Amazon S3 Tables",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic insurance/healthcare claims in repo; high HNDL risk if promoted to real PHI/claims adjudication",
+      "data_lifetime": "1-day S3 lifecycle; ephemeral sandbox vectors/DSQL/Iceberg (long-lived audit trail if promoted)",
+      "transport_provider": "AWS-managed S3 Vectors, Bedrock, AgentCore, DSQL, S3, and S3 Tables TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 and S3Vectors policies deny aws:SecureTransport=false; 5-plane AWS SDK and DSQL hops require live observation before PQ claims"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + DSQL IAM Auth Token + Cedar PolicyEngine ENFORCE",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages endpoint X.509 certs and STS/SigV4 across all 5 planes; lab controls Cedar rules, Automated Reasoning policy, and IAM least privilege"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + S3 Vectors, DSQL, and S3 Tables service-managed encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_sandbox_long_lived_if_promoted"
+      },
+      "managed_service_boundary": "Multi-service boundary spanning 6 AWS data/AI services; promotion to real healthcare claims requires per-endpoint observed RFC 10024 TLS receipts and KMS CMK review."
+    },
+    {
+      "hop_id": "s3-metadata-governance:lambda-athena-s3-metadata-v2",
+      "scope_id": "s3-metadata-governance",
+      "scope_kind": "lab",
+      "caller": "pii_compliance_auditor_lambda",
+      "service": "Amazon S3 (MetadataConfiguration V2 Journal/Inventory) + Amazon Athena (100 MB cutoff WorkGroup)",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic PII vault metadata in repo; financial/security audit journal if promoted",
+      "data_lifetime": "1-day S3 object expiry; 7-day Metadata V2 journal expiry; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed S3, S3 Metadata V2, and Athena TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "Both S3 buckets deny aws:SecureTransport=false; Athena-to-S3 internal hop is AWS-managed"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + BucketOwnerEnforced + X.509 server certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages S3/Athena TLS certs and AWS-managed Metadata V2 Iceberg table encryption; lab controls bucket policies and 100 MB Athena cutoff"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + S3 Metadata V2 AWS-managed journal/inventory tables",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "1d_s3_and_7d_journal_expiry"
+      },
+      "managed_service_boundary": "AWS manages S3 Metadata V2 table bucket lifecycle and Athena query transport; lab enforces SecureTransport deny and byte scan caps."
+    },
+    {
+      "hop_id": "s3-tables-lakehouse:athena-to-s3tables-and-s3",
+      "scope_id": "s3-tables-lakehouse",
+      "scope_kind": "lab",
+      "caller": "operator_and_athena_workgroup",
+      "service": "Amazon S3 Tables (Apache Iceberg) + Amazon Athena + Amazon S3 (query results)",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic cold-chain logistics sensor telemetry",
+      "data_lifetime": "1-day S3 query results expiry; ephemeral Iceberg table in sandbox",
+      "transport_provider": "AWS-managed Athena, S3 Tables, and S3 TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 results bucket denies aws:SecureTransport=false; Athena/S3Tables TLS KEX group unmeasured"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + X.509 server certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages Athena/S3Tables TLS certs and Iceberg compaction plane; lab enforces 100 MB Athena cutoff and 1-day results expiry"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + S3 Tables service-managed Iceberg encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_results_and_sandbox_table"
+      },
+      "managed_service_boundary": "AWS controls S3 Tables Iceberg storage encryption and Athena internal reads."
+    },
+    {
+      "hop_id": "s3-vectors-rag:lambda-to-s3vectors-and-bedrock",
+      "scope_id": "s3-vectors-rag",
+      "scope_kind": "lab",
+      "caller": "rag_query_lambda",
+      "service": "Amazon S3 Vectors (VectorBucket/Index) + Amazon Bedrock (Titan Embed / Nova Lite)",
+      "traffic_scope": "confidential_workload_reference",
+      "data_classification": "Synthetic clinical protocol embeddings in repo; healthcare clinical RAG if promoted",
+      "data_lifetime": "Ephemeral VectorBucket deleted on teardown; 7-day CloudWatch Logs",
+      "transport_provider": "AWS-managed S3 Vectors and Bedrock Runtime TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "VectorBucketPolicy denies aws:SecureTransport=false; negotiated RFC 10024 group unmeasured"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + VectorBucketPolicy + X.509 server certs",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages S3 Vectors and Bedrock TLS certs; lab enforces SecureTransport deny and scoped IAM"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 Vectors service-managed encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_ephemeral_sandbox"
+      },
+      "managed_service_boundary": "AWS controls S3 Vectors and Bedrock TLS termination and service-managed vector index encryption."
+    },
+    {
+      "hop_id": "strands-agentcore-lakehouse:runtime-gateway-s3-s3tables",
+      "scope_id": "strands-agentcore-lakehouse",
+      "scope_kind": "lab",
+      "caller": "strands_agentcore_runtime",
+      "service": "Amazon Bedrock AgentCore (Runtime/Gateway/Cedar) + Amazon S3 + Amazon S3 Tables (PutRows) + Lambda",
+      "traffic_scope": "ephemeral_synthetic_fixture",
+      "data_classification": "Synthetic supply chain replenishment events",
+      "data_lifetime": "1-day S3 bucket expiry; ephemeral S3 Tables Iceberg table; 7-day Logs",
+      "transport_provider": "AWS-managed AgentCore, S3, S3 Tables, and Lambda TLS endpoints",
+      "region": "us-west-2",
+      "reviewed_date": "2026-12-28",
+      "tls_kex_rfc10024": {
+        "capability": "preferred",
+        "negotiated_group": "unknown",
+        "evidence_tier": "offline_validated",
+        "policy_floor": "S3 BucketPolicy denies aws:SecureTransport=false; AgentCore/S3Tables TLS KEX group unmeasured"
+      },
+      "peer_auth_and_signatures": {
+        "mechanism": "AWS IAM SigV4 (HMAC-SHA256) + Cedar PolicyEngine ENFORCE",
+        "cryptographic_posture": "classical",
+        "capability": "unsupported",
+        "service_controls": "AWS manages AgentCore Runtime/Gateway and S3 Tables TLS certs; lab enforces Cedar quantity/zone bounds and IAM scoping"
+      },
+      "storage_kms_backup": {
+        "encryption_at_rest": "S3 SSE-S3 (AES256) + S3 Tables service-managed Iceberg encryption",
+        "kms_key_ownership": "aws_owned",
+        "key_rotation": "aws_managed_opaque",
+        "backup_policy": "none_1d_ephemeral_s3_and_sandbox_iceberg"
+      },
+      "managed_service_boundary": "AWS controls AgentCore Runtime/Gateway and S3 Tables transport and encryption keys; lab controls Cedar policy and IAM least privilege."
+    }
+  ]
+}

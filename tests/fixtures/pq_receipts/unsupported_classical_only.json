@@ -1,0 +1,30 @@
+{
+  "receipt_id": "synthetic-unsupported-classical-01",
+  "hop_id": "module:frugal-serverless-web-bff:browser-to-http-api",
+  "evidence_tier": "observed_live",
+  "policy_tls_kex_capability": "preferred",
+  "observed_metadata": {
+    "synthetic_fixture": true,
+    "endpoint": "example-api.execute-api.us-west-2.amazonaws.com",
+    "region": "us-west-2",
+    "observed_date": "2026-12-28",
+    "client_tls_stack": "OpenSSL 3.5 synthetic fixture"
+  },
+  "tls_observation": {
+    "tls_version": "TLSv1.3",
+    "negotiated_group": "X25519",
+    "client_offered_groups": ["X25519MLKEM768", "X25519"],
+    "expected_pq_groups": ["X25519MLKEM768"],
+    "server_pq_supported": false,
+    "server_previously_observed_pq": false,
+    "downgrade_detected": false
+  },
+  "peer_auth": {
+    "mechanism": "AWS-managed X.509 cert + Amazon Cognito RS256 JWKS JWT",
+    "cryptographic_posture": "classical"
+  },
+  "storage_at_rest": {
+    "encryption_at_rest": "Not applicable (stateless HTTP API edge)",
+    "kms_key_ownership": "not_applicable"
+  }
+}

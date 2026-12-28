@@ -1,0 +1,30 @@
+{
+  "receipt_id": "synthetic-downgraded-from-hybrid-01",
+  "hop_id": "regulated-claims-copilot:lambda-to-s3-vectors",
+  "evidence_tier": "observed_live",
+  "policy_tls_kex_capability": "required",
+  "observed_metadata": {
+    "synthetic_fixture": true,
+    "endpoint": "s3vectors.us-west-2.amazonaws.com",
+    "region": "us-west-2",
+    "observed_date": "2026-12-28",
+    "client_tls_stack": "OpenSSL 3.5 synthetic fixture"
+  },
+  "tls_observation": {
+    "tls_version": "TLSv1.3",
+    "negotiated_group": "X25519",
+    "client_offered_groups": ["X25519MLKEM768", "X25519"],
+    "expected_pq_groups": ["X25519MLKEM768"],
+    "server_pq_supported": true,
+    "server_previously_observed_pq": true,
+    "downgrade_detected": true
+  },
+  "peer_auth": {
+    "mechanism": "X.509 WebPKI server cert + AWS IAM SigV4 (HMAC-SHA256)",
+    "cryptographic_posture": "classical"
+  },
+  "storage_at_rest": {
+    "encryption_at_rest": "S3 Vectors service-managed encryption",
+    "kms_key_ownership": "aws_owned"
+  }
+}

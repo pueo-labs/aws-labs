@@ -1,0 +1,23 @@
+{
+  "receipt_id": "synthetic-unknown-static-https-01",
+  "hop_id": "s3-metadata-governance:lambda-to-s3-vault",
+  "evidence_tier": "offline_validated",
+  "policy_tls_kex_capability": "preferred",
+  "static_controls": {
+    "https_only": true,
+    "sse_enabled": true,
+    "offline_ci_green": true
+  },
+  "tls_observation": {
+    "tls_version": null,
+    "negotiated_group": null
+  },
+  "peer_auth": {
+    "mechanism": "AWS IAM SigV4 (HMAC-SHA256 via Lambda execution role)",
+    "cryptographic_posture": "classical"
+  },
+  "storage_at_rest": {
+    "encryption_at_rest": "SSE-S3 (AES256) + 1-day lifecycle expiry",
+    "kms_key_ownership": "aws_owned"
+  }
+}
