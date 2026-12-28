@@ -79,7 +79,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "aws_policy_and_cost_scan",
-        "description": "Run the 12-rule Policy-as-Code Security, IAM Least-Privilege, FinOps, and Template-to-Cost-Model coverage gate across one or all labs.",
+        "description": "Run the 14-rule Policy-as-Code Security, IAM Least-Privilege, FinOps, and Template-to-Cost-Model coverage gate across one or all labs.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -131,7 +131,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "aws_cedar_prove_all",
-        "description": "Extract inline CloudFormation Cedar policies across all 4 Cedar-governed labs and prove equivalence via cedarpy in milliseconds.",
+        "description": "Extract inline CloudFormation Cedar policies across all 5 Cedar-governed labs and prove equivalence via cedarpy in milliseconds.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -152,11 +152,11 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "aws_redteam_run",
-        "description": "Execute the 56-vector Adversarial Red-Team & Chaos Resilience Suite locally ($0 AWS spend) across Cedar policies, SMT guardrails, DP budgets, OCC ledgers, Athena cutoffs, and MCP security guards.",
+        "description": "Execute the 76-vector Adversarial Red-Team & Chaos Resilience Suite locally ($0 AWS spend) across Cedar policies, SMT guardrails, DP budgets, OCC ledgers, Athena cutoffs, and MCP security guards.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "lab": {"type": "string", "description": "Optional lab slug or 'platform'; omit to run all 56 vectors."},
+                "lab": {"type": "string", "description": "Optional lab slug or 'platform'; omit to run all 76 vectors."},
             },
         },
     },

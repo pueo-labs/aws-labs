@@ -1,4 +1,4 @@
-"""CI-enforced agentskills.io compliance, trigger selection evals, execution evals & 10-tool MCP tests."""
+"""CI-enforced agentskills.io compliance, trigger selection evals, execution evals & 13-tool MCP tests."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def test_skill_selection_trigger_disambiguation_evals() -> None:
 
 
 def test_skill_execution_evals_and_ten_tool_mcp_server() -> None:
-    """Execute every skill's backing CLI command and verify all 10 MCP tools over stdio."""
+    """Execute every skill's backing CLI command and verify all 13 MCP tools over stdio."""
     evals = json.loads(EVALS_PATH.read_text(encoding="utf-8"))
     for entry in evals["skills"]:
         cmd = [sys.executable, str(REPO_ROOT / entry["backing_command"][0]), *entry["backing_command"][1:]]

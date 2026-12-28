@@ -26,7 +26,7 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/catalog-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/catalog-overview-light.png" />
-    <img src="docs/assets/catalog-overview-dark.png" alt="AWS Labs 15-lab interactive catalog overview with category filters, search, and System/Light/Dark mode" width="100%" />
+    <img src="docs/assets/catalog-overview-dark.png" alt="AWS Labs 23-lab interactive catalog overview with category filters, search, and System/Light/Dark mode" width="100%" />
   </picture>
 </p>
 </details>
@@ -49,9 +49,9 @@ Every lab is engineered to run its full offline verification pyramid (`cfn-lint`
 ```bash
 make setup          # Create .venv and install offline verification tools (zero AWS credentials)
 make test           # Run full offline pytest suite (IaC, Stubber, moto, Cedar, Red-Team, 13-tool MCP, Studio APIs)
-make audit          # Run 4-lab Cedar proof, 56-vector Red-Team, 14-rule WAF gate, lab/pricing/claim audits, ruff
-make redteam        # Run 56-vector Adversarial Red-Team & Chaos Resilience Suite ($0 AWS spend)
-make validate-all   # Run --offline validation across all 15 labs via tools/lab_ctl.py
+make audit          # Run 5-lab Cedar proof, 76-vector Red-Team, 14-rule WAF gate, lab/pricing/claim audits, ruff
+make redteam        # Run 76-vector Adversarial Red-Team & Chaos Resilience Suite ($0 AWS spend)
+make validate-all   # Run --offline validation across all 23 labs via tools/lab_ctl.py
 make serve-catalog  # Launch Live Local Python Studio, CFN Graph, Advisor & TCO UI at http://127.0.0.1:8787
 make mcp            # Start zero-credential 13-tool stdio JSON-RPC 2.0 MCP server (tools/aws_labs_mcp.py)
 ```
@@ -105,7 +105,7 @@ Detailed architecture, security governance, pricing methodology, and agent tooli
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, 4-layer offline verification pyramid, 14-rule WAF Policy-as-Code + SARIF 2.1.0 gate, Live Studio & TCO APIs |
 | [docs/WAF_EXPERT_REVIEW.md](docs/WAF_EXPERT_REVIEW.md) | AWS Well-Architected Framework pillar scorecard, bug-hunt resolutions, and pilot-to-production promotion checklist |
 | [docs/LIFECYCLE.md](docs/LIFECYCLE.md) | `Preview -> Plan -> Deploy -> Validate -> Destroy & verify` contract, sandbox guards, and 3-valued teardown (`unknown != clean`) |
-| [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) | 7 progressive-disclosure Agent Skills (`.agents/skills/` + references + evals), `v2.0.0` Claude Code & Antigravity plugins, 10-tool stdio MCP server, and `aws_docs.py` |
+| [docs/AGENT_PLUGINS.md](docs/AGENT_PLUGINS.md) | 7 progressive-disclosure Agent Skills (`.agents/skills/` + references + evals), `v2.0.0` Claude Code & Antigravity plugins, 13-tool stdio MCP server, and `aws_docs.py` |
 | [docs/AWS_RADAR.md](docs/AWS_RADAR.md) | Live AWS What's New Data & AI launch tracking, `radar-diff` CFN coverage report, and `price-drift` auditing |
 | [docs/LAB_MATRIX.md](docs/LAB_MATRIX.md) | Auto-generated, zero-drift table of all 23 labs bound to `manifest.json`, `plan.py`, and template SHA-256 digests |
 | [docs/SANDBOX_BUDGET_GUIDE.md](docs/SANDBOX_BUDGET_GUIDE.md) | Live sandbox budget planner for all 23 labs (`10-min smoke` vs `1-hour live demo` vs `1-day workshop`, idle clock alerts, and recommended AWS Budgets caps) |
@@ -121,7 +121,7 @@ Detailed architecture, security governance, pricing methodology, and agent tooli
 | `labs/<slug>/` | Self-contained industry prototype: `README.md`, `manifest.json`, `infra/template.yaml`, `src/`, `fixtures/`, `scripts/`, `tests/` |
 | `modules/` | Reusable CloudFormation modules verified with `cfn-lint`, `policy_gate.py`, and `moto` |
 | `shared/aws_labs_core/` | Shared lifecycle engine (sandbox allowlists, early inventory, S3 bucket emptying on destroy, 3-valued `classify_teardown`, account redaction, bounded `botocore` config, claim freshness) |
-| `tools/` | `lab_ctl.py` (CLI + Live Studio + Graph/Red-Team/Advisor/TCO APIs), `policy_gate.py` (14-rule WAF + SARIF), `redteam_suite.py` (56-vector Red-Team & Chaos), `cfn_graph.py` (real CFN dependency graph), `architecture_advisor.py` (8-pattern tradeoff matcher), `prove_all_cedar.py`, `aws_docs.py`, `aws_research.py`, `aws_labs_mcp.py` (13-tool stdio MCP) |
+| `tools/` | `lab_ctl.py` (CLI + Live Studio + Graph/Red-Team/Advisor/TCO APIs), `policy_gate.py` (14-rule WAF + SARIF), `redteam_suite.py` (76-vector Red-Team & Chaos), `cfn_graph.py` (real CFN dependency graph), `architecture_advisor.py` (8-pattern tradeoff matcher), `prove_all_cedar.py`, `aws_docs.py`, `aws_research.py`, `aws_labs_mcp.py` (13-tool stdio MCP) |
 | `policies/` & `pricing/` | AWS CloudFormation Guard DSL rules (`policies/aws_labs.guard`) and dated multi-meter AWS list prices (`pricing/us-west-2.json`) |
 | `.agents/` & `.claude-plugin/` | Cross-harness Agent Skills, plugin/marketplace manifests, and `.mcp.json` server config |
 | `catalog/` | Zero-dependency offline browser catalog (`index.html`) and Live Local Python Architecture Studio (`workbench.html`) |
