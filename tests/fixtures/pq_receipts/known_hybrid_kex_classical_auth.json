@@ -1,0 +1,29 @@
+{
+  "receipt_id": "synthetic-known-hybrid-kex-01",
+  "hop_id": "agentcore:operator-to-agentcore-gateway",
+  "evidence_tier": "observed_live",
+  "policy_tls_kex_capability": "preferred",
+  "observed_metadata": {
+    "synthetic_fixture": true,
+    "endpoint": "bedrock-agentcore.us-west-2.amazonaws.com",
+    "region": "us-west-2",
+    "observed_date": "2026-12-28",
+    "client_tls_stack": "OpenSSL 3.5 / AWS-LC synthetic fixture"
+  },
+  "tls_observation": {
+    "tls_version": "TLSv1.3",
+    "negotiated_group": "X25519MLKEM768",
+    "client_offered_groups": ["X25519MLKEM768", "X25519"],
+    "expected_pq_groups": ["X25519MLKEM768", "SecP256r1MLKEM768"],
+    "server_pq_supported": true,
+    "downgrade_detected": false
+  },
+  "peer_auth": {
+    "mechanism": "X.509 WebPKI ECDSA/RSA server cert + AWS IAM SigV4 (HMAC-SHA256)",
+    "cryptographic_posture": "classical"
+  },
+  "storage_at_rest": {
+    "encryption_at_rest": "Service-managed (CloudWatch Logs 7-day retention)",
+    "kms_key_ownership": "aws_owned"
+  }
+}
