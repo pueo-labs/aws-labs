@@ -1,0 +1,30 @@
+{
+  "receipt_id": "synthetic-downgraded-tls12-legacy-01",
+  "hop_id": "agentcore-member-services:bff-cognito-apigw",
+  "evidence_tier": "observed_live",
+  "policy_tls_kex_capability": "required",
+  "observed_metadata": {
+    "synthetic_fixture": true,
+    "endpoint": "example-api.execute-api.us-west-2.amazonaws.com",
+    "region": "us-west-2",
+    "observed_date": "2026-12-29",
+    "client_tls_stack": "OpenSSL 3.5 synthetic fixture"
+  },
+  "tls_observation": {
+    "tls_version": "TLSv1.2",
+    "negotiated_group": "secp256r1",
+    "client_offered_groups": ["X25519MLKEM768", "X25519", "secp256r1"],
+    "expected_pq_groups": ["X25519MLKEM768"],
+    "server_pq_supported": true,
+    "server_previously_observed_pq": true,
+    "downgrade_detected": true
+  },
+  "peer_auth": {
+    "mechanism": "AWS-managed X.509 cert + Amazon Cognito RS256 JWKS JWT",
+    "cryptographic_posture": "classical"
+  },
+  "storage_at_rest": {
+    "encryption_at_rest": "Cognito service-managed directory encryption",
+    "kms_key_ownership": "aws_owned"
+  }
+}

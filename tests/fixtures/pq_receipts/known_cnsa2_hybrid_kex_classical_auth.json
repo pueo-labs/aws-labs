@@ -1,0 +1,29 @@
+{
+  "receipt_id": "synthetic-known-cnsa2-hybrid-kex-01",
+  "hop_id": "regulated-claims-copilot:5plane-claims-pipeline",
+  "evidence_tier": "observed_live",
+  "policy_tls_kex_capability": "required",
+  "observed_metadata": {
+    "synthetic_fixture": true,
+    "endpoint": "bedrock-runtime.us-west-2.amazonaws.com",
+    "region": "us-west-2",
+    "observed_date": "2026-12-29",
+    "client_tls_stack": "OpenSSL 3.5 / AWS-LC synthetic fixture (CNSA 2.0 hybrid KEX test vector)"
+  },
+  "tls_observation": {
+    "tls_version": "TLSv1.3",
+    "negotiated_group": "SecP384r1MLKEM1024",
+    "client_offered_groups": ["SecP384r1MLKEM1024", "X25519MLKEM768", "secp384r1"],
+    "expected_pq_groups": ["SecP384r1MLKEM1024"],
+    "server_pq_supported": true,
+    "downgrade_detected": false
+  },
+  "peer_auth": {
+    "mechanism": "X.509 WebPKI ECDSA P-384 server cert + AWS IAM SigV4 (HMAC-SHA256)",
+    "cryptographic_posture": "classical"
+  },
+  "storage_at_rest": {
+    "encryption_at_rest": "S3 SSE-S3 (AES256) + service-managed vector/DSQL/Iceberg encryption",
+    "kms_key_ownership": "aws_owned"
+  }
+}

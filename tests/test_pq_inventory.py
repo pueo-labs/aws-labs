@@ -28,7 +28,55 @@ def test_pq_inventory_audit_passes_all_23_labs_with_zero_findings() -> None:
     assert report["finding_count"] == 0
     assert report["labs_total"] == 23
     assert report["labs_inventoried"] == 23
+    assert report["total_hops"] == 27
+    assert sum(report["tls13_minimum_postures"].values()) == 27
+    assert report["tls13_minimum_postures"].get("enforced_tls13_only", 0) == 0
+    assert report["tls13_minimum_postures"].get("not_applicable_loopback") == 1
     assert report["live_pilot_executed"] is False
+
+
+def test_pq_inventory_validates_cnsa2_and_nist_ir_8547_milestones(tmp_path: Path) -> None:
+    inv = pq.load_inventory()
+    milestones = inv["standards_milestones"]
+    assert milestones["cnsa_2_0"]["acquisition_gate"] == "2027-01-01"
+    assert milestones["cnsa_2_0"]["legacy_retirement"] == "2030-12-31"
+    assert milestones["cnsa_2_0"]["operational_mandate"] == "2031-12-31"
+    assert milestones["cnsa_2_0"]["tls_minimum_version"] == "TLSv1.3"
+    assert milestones["nist_ir_8547"]["published_month"] == "2026-10"
+    assert milestones["nist_ir_8547"]["classical_pkc_deprecated_after"] == "2030-12-31"
+    assert milestones["nist_ir_8547"]["classical_pkc_disallowed_after"] == "2035-12-31"
+    assert milestones["tls_kex_profile_tiers"]["commercial_rfc10024"]["codepoints"]["X25519MLKEM768"] == "0x11EC"
+    assert milestones["tls_kex_profile_tiers"]["cnsa2_hybrid"]["codepoints"]["SecP384r1MLKEM1024"] == "0x11ED"
+
+    mutated = copy.deepcopy(inv)
+    mutated["standards_milestones"]["cnsa_2_0"]["acquisition_gate"] = "2028-01-01"
+    mutated["standards_milestones"]["nist_ir_8547"]["classical_pkc_disallowed_after"] = "2040-12-31"
+    mutated["standards_milestones"]["tls_kex_profile_tiers"]["commercial_rfc10024"]["codepoints"]["X25519MLKEM768"] = "0x0000"
+    bad_path = tmp_path / "bad_milestones.json"
+    bad_path.write_text(json.dumps(mutated), encoding="utf-8")
+
+    report = pq.audit_inventory(inventory_path=bad_path)
+    assert report["passed"] is False
+    assert any("acquisition_gate" in finding for finding in report["findings"])
+    assert any("classical_pkc_disallowed_after" in finding for finding in report["findings"])
+    assert any("0x11EC" in finding for finding in report["findings"])
+
+
+def test_pq_inventory_blocks_false_tls13_pinning_and_loopback_abuse(tmp_path: Path) -> None:
+    inv = pq.load_inventory()
+    mutated = copy.deepcopy(inv)
+    # Claiming TLS 1.3-only pinning on a lab whose template only enforces aws:SecureTransport must fail
+    mutated["hops"][3]["tls_1_3_minimum"]["posture"] = "enforced_tls13_only"
+    mutated["hops"][3]["tls_1_3_minimum"]["template_pins_tls13"] = True
+    # Marking an AWS network hop as loopback must also fail
+    mutated["hops"][4]["tls_1_3_minimum"]["posture"] = "not_applicable_loopback"
+    bad_path = tmp_path / "bad_tls13.json"
+    bad_path.write_text(json.dumps(mutated), encoding="utf-8")
+
+    report = pq.audit_inventory(inventory_path=bad_path)
+    assert report["passed"] is False
+    assert any("infra/template.yaml does not pin TLS 1.3" in finding for finding in report["findings"])
+    assert any("non-local network hop cannot use" in finding for finding in report["findings"])
 
 
 def test_pq_inventory_blocks_false_assurance_on_non_live_hops(tmp_path: Path) -> None:
@@ -59,17 +107,29 @@ def test_pq_inventory_detects_missing_lab_and_unauthorized_pilot_execution(tmp_p
 
 
 @pytest.mark.parametrize(
-    ("fixture_name", "expected_outcome", "expected_pq_kex", "expected_policy_ok", "expected_e2e_pq"),
+    (
+        "fixture_name",
+        "expected_outcome",
+        "expected_tls13_ok",
+        "expected_kex_tier",
+        "expected_pq_kex",
+        "expected_policy_ok",
+        "expected_e2e_pq",
+    ),
     [
-        ("known_hybrid_kex_classical_auth.json", "known_compliant", True, True, False),
-        ("unsupported_classical_only.json", "unsupported", False, False, False),
-        ("downgraded_from_hybrid.json", "downgraded", False, False, False),
-        ("unknown_static_https_only.json", "unknown", False, False, False),
+        ("known_hybrid_kex_classical_auth.json", "known_compliant", True, "commercial_rfc10024", True, True, False),
+        ("known_cnsa2_hybrid_kex_classical_auth.json", "known_compliant", True, "cnsa2_hybrid", True, True, False),
+        ("unsupported_classical_only.json", "unsupported", True, "classical", False, False, False),
+        ("downgraded_from_hybrid.json", "downgraded", True, "classical", False, False, False),
+        ("downgraded_tls12_legacy.json", "downgraded", False, "classical", False, False, False),
+        ("unknown_static_https_only.json", "unknown", False, "unknown", False, False, False),
     ],
 )
 def test_offline_receipt_fixtures_cover_known_unsupported_downgraded_and_unknown(
     fixture_name: str,
     expected_outcome: str,
+    expected_tls13_ok: bool,
+    expected_kex_tier: str,
     expected_pq_kex: bool,
     expected_policy_ok: bool,
     expected_e2e_pq: bool,
@@ -78,6 +138,8 @@ def test_offline_receipt_fixtures_cover_known_unsupported_downgraded_and_unknown
     result = pq.evaluate_pq_receipt(receipt)
 
     assert result["tls_kex"]["outcome"] == expected_outcome
+    assert result["tls_kex"]["tls13_minimum_met"] is expected_tls13_ok
+    assert result["tls_kex"]["kex_profile_tier"] == expected_kex_tier
     assert result["tls_kex"]["pq_kex_established"] is expected_pq_kex
     assert result["tls_kex"]["policy_satisfied"] is expected_policy_ok
     assert result["peer_auth"]["cryptographic_posture"] == "classical"
@@ -85,6 +147,91 @@ def test_offline_receipt_fixtures_cover_known_unsupported_downgraded_and_unknown
     assert result["storage_at_rest"]["proves_pq_transport"] is False
     assert result["end_to_end_pq_established"] is expected_e2e_pq
     assert result["warnings"], f"Expected explicit guardrail warning for {fixture_name}"
+
+
+def test_evaluate_receipt_enforces_tls13_minimum_floor() -> None:
+    # 1. TLS 1.2 on preferred policy with no prior PQ support classifies as unsupported (never known_compliant)
+    tls12_unsupported = {
+        "receipt_id": "tls12-unsupported-01",
+        "hop_id": "module:frugal-serverless-web-bff:browser-to-http-api",
+        "evidence_tier": "observed_live",
+        "policy_tls_kex_capability": "preferred",
+        "tls_observation": {
+            "tls_version": "TLSv1.2",
+            "negotiated_group": "secp256r1",
+            "server_pq_supported": False,
+            "server_previously_observed_pq": False,
+            "downgrade_detected": False,
+        },
+        "peer_auth": {
+            "mechanism": "AWS-managed X.509 cert",
+            "cryptographic_posture": "classical",
+        },
+    }
+    res_unsup = pq.evaluate_pq_receipt(tls12_unsupported)
+    assert res_unsup["tls_kex"]["outcome"] == "unsupported"
+    assert res_unsup["tls_kex"]["tls13_minimum_met"] is False
+    assert res_unsup["tls_kex"]["kex_profile_tier"] == "classical"
+    assert res_unsup["tls_kex"]["pq_kex_established"] is False
+    assert res_unsup["tls_kex"]["policy_satisfied"] is False
+    assert any("TLS 1.3 minimum violated" in w for w in res_unsup["warnings"])
+
+    # 2. TLS 1.2 falsely paired with a hybrid group must still fail TLS 1.3 minimum
+    tls12_bogus_hybrid = copy.deepcopy(tls12_unsupported)
+    tls12_bogus_hybrid["policy_tls_kex_capability"] = "required"
+    tls12_bogus_hybrid["tls_observation"]["negotiated_group"] = "X25519MLKEM768"
+    res_bogus = pq.evaluate_pq_receipt(tls12_bogus_hybrid)
+    assert res_bogus["tls_kex"]["outcome"] == "downgraded"
+    assert res_bogus["tls_kex"]["tls13_minimum_met"] is False
+    assert res_bogus["tls_kex"]["pq_kex_established"] is False
+    assert res_bogus["tls_kex"]["policy_satisfied"] is False
+    assert any("requires TLSv1.3" in w for w in res_bogus["warnings"])
+
+    # 3. Missing tls_version must never classify as known_compliant even if hybrid group is reported
+    missing_tls_version = {
+        "receipt_id": "missing-tls-version-01",
+        "hop_id": "agentcore:operator-to-agentcore-gateway",
+        "evidence_tier": "observed_live",
+        "policy_tls_kex_capability": "preferred",
+        "tls_observation": {
+            "tls_version": None,
+            "negotiated_group": "X25519MLKEM768",
+        },
+        "peer_auth": {
+            "mechanism": "AWS IAM SigV4",
+            "cryptographic_posture": "classical",
+        },
+    }
+    res_missing = pq.evaluate_pq_receipt(missing_tls_version)
+    assert res_missing["tls_kex"]["outcome"] == "unknown"
+    assert res_missing["tls_kex"]["tls_version"] == "unknown"
+    assert res_missing["tls_kex"]["tls13_minimum_met"] is False
+    assert res_missing["tls_kex"]["kex_profile_tier"] == "unknown"
+    assert res_missing["tls_kex"]["pq_kex_established"] is False
+    assert res_missing["tls_kex"]["policy_satisfied"] is False
+    assert any("missing tls_version" in w for w in res_missing["warnings"])
+
+
+def test_evaluate_receipt_distinguishes_cnsa2_hybrid_from_commercial_rfc10024() -> None:
+    cnsa_receipt = json.loads(
+        (FIXTURES_DIR / "known_cnsa2_hybrid_kex_classical_auth.json").read_text(encoding="utf-8")
+    )
+    cnsa_res = pq.evaluate_pq_receipt(cnsa_receipt)
+    assert cnsa_res["tls_kex"]["outcome"] == "known_compliant"
+    assert cnsa_res["tls_kex"]["tls13_minimum_met"] is True
+    assert cnsa_res["tls_kex"]["kex_profile_tier"] == "cnsa2_hybrid"
+    assert cnsa_res["peer_auth"]["pq_auth_established"] is False
+    assert cnsa_res["end_to_end_pq_established"] is False
+    assert any("FIPS 140-3" in w for w in cnsa_res["warnings"])
+    assert any("remains classical" in w for w in cnsa_res["warnings"])
+
+    commercial_receipt = json.loads(
+        (FIXTURES_DIR / "known_hybrid_kex_classical_auth.json").read_text(encoding="utf-8")
+    )
+    comm_res = pq.evaluate_pq_receipt(commercial_receipt)
+    assert comm_res["tls_kex"]["kex_profile_tier"] == "commercial_rfc10024"
+    assert comm_res["tls_kex"]["tls13_minimum_met"] is True
+    assert comm_res["end_to_end_pq_established"] is False
 
 
 def test_static_https_sse_or_green_ci_never_establishes_pq() -> None:
@@ -127,6 +274,18 @@ def test_markdown_doc_matches_inventory_and_obeys_hygiene() -> None:
     assert "NOT RUN" in committed
     assert "RFC 10024" in committed
     assert "NIST IR 8547" in committed
+    assert "CNSA 2.0" in committed
+    assert "2027-01-01" in committed
+    assert "2030-12-31" in committed
+    assert "2031-12-31" in committed
+    assert "2035-12-31" in committed
+    assert "0x11EC" in committed
+    assert "SecP384r1MLKEM1024" in committed
+    assert "ML-DSA-87" in committed
+    assert "tls12_floor_aws_managed" in committed
+    assert "not_applicable_loopback" in committed
+    assert "downgraded_tls12_legacy.json" in committed
+    assert "known_cnsa2_hybrid_kex_classical_auth.json" in committed
 
     actual_labs = sorted(p.name for p in (REPO_ROOT / "labs").iterdir() if p.is_dir() and not p.name.startswith("."))
     for slug in actual_labs:
@@ -164,3 +323,41 @@ def test_pq_inventory_cli_runs_offline_with_network_blocked(monkeypatch: pytest.
     eval_json = json.loads(eval_proc.stdout)
     assert eval_json["tls_kex"]["outcome"] == "downgraded"
     assert eval_json["tls_kex"]["policy_satisfied"] is False
+
+    tls12_proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(REPO_ROOT / "tools" / "pq_inventory.py"),
+            "evaluate-receipt",
+            "--require-compliant",
+            str(FIXTURES_DIR / "downgraded_tls12_legacy.json"),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert tls12_proc.returncode == 1
+    tls12_json = json.loads(tls12_proc.stdout)
+    assert tls12_json["tls_kex"]["outcome"] == "downgraded"
+    assert tls12_json["tls_kex"]["tls13_minimum_met"] is False
+
+    cnsa_proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(REPO_ROOT / "tools" / "pq_inventory.py"),
+            "evaluate-receipt",
+            "--require-compliant",
+            str(FIXTURES_DIR / "known_cnsa2_hybrid_kex_classical_auth.json"),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    cnsa_json = json.loads(cnsa_proc.stdout)
+    assert cnsa_json["tls_kex"]["outcome"] == "known_compliant"
+    assert cnsa_json["tls_kex"]["kex_profile_tier"] == "cnsa2_hybrid"
+    assert cnsa_json["end_to_end_pq_established"] is False
