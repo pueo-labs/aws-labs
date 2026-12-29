@@ -11,6 +11,7 @@ Follows awslabs/mcp standards:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -36,9 +37,10 @@ logger = logging.getLogger("aws-labs-mcp")
 
 SERVER_INFO = {
     "name": "aws-labs-research-mcp",
-    "version": "1.0.0",
+    "version": "2.0.0",
 }
 PROTOCOL_VERSION = "2024-11-05"
+SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2024-11-05")
 
 TOOLS_SPEC: list[dict[str, Any]] = [
     {
@@ -194,20 +196,48 @@ CHILD_TIMEOUT = 60
 MAX_OUTPUT = 2 * 1024 * 1024
 
 
+def _child_env(home: str) -> dict[str, str]:
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "PATH") if k in os.environ}
+    env.update(
+        HOME=home,
+        USERPROFILE=home,
+        TMPDIR=home,
+        TEMP=home,
+        TMP=home,
+        PYTHONNOUSERSITE="1",
+        PIP_NO_INDEX="1",
+        NO_PROXY="*",
+        HTTP_PROXY="",
+        HTTPS_PROXY="",
+        AWS_EC2_METADATA_DISABLED="true",
+        AWS_CONFIG_FILE=os.devnull,
+        AWS_SHARED_CREDENTIALS_FILE=os.devnull,
+        AWS_DEFAULT_REGION="us-west-2",
+    )
+    return env
+
+
 def _run_py(script_rel: str, args: list[str]) -> dict[str, Any]:
     script = (REPO_ROOT / script_rel).resolve()
     if not script.is_relative_to(REPO_ROOT) or not script.is_file():
         return {"error": "Local tool unavailable"}
+    python_exe = Path(sys.executable).resolve() if sys.executable else Path()
+    if not sys.executable or not python_exe.is_file():
+        return {"error": "Local tool unavailable"}
     with tempfile.TemporaryDirectory() as home:
-        env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "PATH") if k in os.environ}
-        env.update(HOME=home, USERPROFILE=home, TMPDIR=home, TEMP=home, TMP=home,
-                   AWS_EC2_METADATA_DISABLED="true", AWS_CONFIG_FILE=os.devnull,
-                   AWS_SHARED_CREDENTIALS_FILE=os.devnull, AWS_DEFAULT_REGION="us-west-2")
-        with subprocess.Popen(
-            [sys.executable, "-I", "-X", "utf8", str(script), *args],
-            cwd=REPO_ROOT, env=env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        ) as proc:
+        env = _child_env(home)
+        try:
+            proc_ctx = subprocess.Popen(
+                [str(python_exe), "-I", "-X", "utf8", str(script), *args],
+                cwd=REPO_ROOT,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return {"error": "Local tool unavailable"}
+        with proc_ctx as proc:
             output = bytearray()
 
             def read_output() -> None:
@@ -420,11 +450,13 @@ def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
     if method == "notifications/initialized":
         return None
     if method == "initialize":
+        requested = params.get("protocolVersion")
+        negotiated = requested if isinstance(requested, str) and requested in SUPPORTED_PROTOCOL_VERSIONS else PROTOCOL_VERSION
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": PROTOCOL_VERSION,
+                "protocolVersion": negotiated,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": SERVER_INFO,
             },
@@ -435,7 +467,8 @@ def handle_jsonrpc(req: dict[str, Any]) -> dict[str, Any] | None:
         tname = params.get("name", "")
         targs = params.get("arguments", {})
         try:
-            payload = dispatch_tool(tname, targs)
+            with contextlib.redirect_stdout(sys.stderr):
+                payload = dispatch_tool(tname, targs)
             is_err = "error" in payload or (isinstance(payload.get("exit_code"), int) and payload["exit_code"] != 0)
             return {
                 "jsonrpc": "2.0",

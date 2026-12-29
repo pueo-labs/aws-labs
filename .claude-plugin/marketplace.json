@@ -4,7 +4,7 @@
     "name": "pueo-labs"
   },
   "metadata": {
-    "description": "7 progressive-disclosure Agent Skills (with references and evals) plus a 10-tool zero-AWS-spend stdio MCP server for modern AWS Data, AI, Docs & Well-Architected IaC.",
+    "description": "7 progressive-disclosure Agent Skills (with references and evals) plus a 13-tool zero-AWS-spend stdio MCP server for modern AWS Data, AI, Docs & Well-Architected IaC.",
     "version": "2.0.0"
   },
   "plugins": [
