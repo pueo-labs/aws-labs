@@ -40,6 +40,7 @@ audit:
 	$(PYTHON) tools/aws_research.py pricing-audit
 	$(PYTHON) tools/aws_research.py price-drift
 	$(PYTHON) tools/aws_research.py claim-audit
+	$(PYTHON) tools/plugin_verify.py verify-manifests
 	$(RUFF) check shared tools tests labs/*/src labs/*/scripts labs/*/tests
 
 redteam:

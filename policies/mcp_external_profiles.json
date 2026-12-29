@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "default_enabled": false,
+  "auto_discover_allowed": false,
+  "require_explicit_selection": true,
+  "require_explicit_approval": true,
+  "mcp_protocol_versions": [
+    "2024-11-05",
+    "2026-07-28"
+  ],
+  "policy": {
+    "forbidden_mutable_tags": [
+      "@latest",
+      "latest",
+      "main",
+      "master",
+      "head",
+      "nightly"
+    ],
+    "forbidden_implicit_runners": [
+      "npx",
+      "uvx",
+      "bunx",
+      "pnpx",
+      "pipx"
+    ],
+    "forbidden_env_prefixes": [
+      "AWS_",
+      "GH_",
+      "GITHUB_",
+      "OPENAI_",
+      "ANTHROPIC_",
+      "GOOGLE_",
+      "AZURE_"
+    ],
+    "required_child_env": {
+      "AWS_EC2_METADATA_DISABLED": "true",
+      "PYTHONNOUSERSITE": "1"
+    }
+  },
+  "profiles": {
+    "aws-knowledge-mcp": {
+      "transport": "streamable-http",
+      "artifact_kind": "remote-https-service",
+      "endpoint": "https://knowledge-mcp.global.api.aws",
+      "allowed_hosts": [
+        "knowledge-mcp.global.api.aws"
+      ],
+      "min_tls_version": "1.3",
+      "pinned_version": null,
+      "artifact_sha256": null,
+      "command": null,
+      "args": [],
+      "allow_aws_credentials": false,
+      "requires_explicit_selection": true,
+      "approval_state": "unapproved_opt_in_only",
+      "review_note": "Excluded from default discovery. Operator must explicitly approve destination and data sharing in a separate restricted profile."
+    },
+    "aws-pricing-mcp": {
+      "transport": "stdio",
+      "artifact_kind": "pinned-package",
+      "package": "awslabs.aws-pricing-mcp-server",
+      "endpoint": null,
+      "allowed_hosts": [
+        "pricing.us-east-1.amazonaws.com"
+      ],
+      "min_tls_version": "1.3",
+      "pinned_version": null,
+      "artifact_sha256": null,
+      "command": null,
+      "args": [],
+      "allow_aws_credentials": false,
+      "requires_explicit_selection": true,
+      "approval_state": "unapproved_requires_pin_and_digest",
+      "review_note": "Excluded from default discovery. Operator must independently review an exact release version, record its SHA-256 artifact digest, install into a dedicated local environment, and approve a separate profile before launch."
+    },
+    "aws-iac-mcp": {
+      "transport": "stdio",
+      "artifact_kind": "pinned-package",
+      "package": "awslabs.aws-iac-mcp-server",
+      "endpoint": null,
+      "allowed_hosts": [
+        "docs.aws.amazon.com"
+      ],
+      "min_tls_version": "1.3",
+      "pinned_version": null,
+      "artifact_sha256": null,
+      "command": null,
+      "args": [],
+      "allow_aws_credentials": false,
+      "requires_explicit_selection": true,
+      "approval_state": "unapproved_requires_pin_and_digest",
+      "review_note": "Excluded from default discovery. Operator must independently review an exact release version, record its SHA-256 artifact digest, install into a dedicated local environment, and approve a separate profile before launch."
+    }
+  }
+}
