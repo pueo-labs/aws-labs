@@ -7,12 +7,14 @@ Zero AWS credentials, zero network egress, and zero external dependencies.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 from typing import Any, Callable
@@ -367,21 +369,150 @@ def stage_distributed_bundle(repo_root: Path, bundle_root: Path, *, sample_xml_r
     return bundle_root
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _bundle_file_digests(bundle_root: Path) -> dict[str, str]:
+    digests: dict[str, str] = {}
+    for file_path in sorted(p for p in bundle_root.rglob("*") if p.is_file()):
+        rel = file_path.relative_to(bundle_root).as_posix()
+        if rel == "BUNDLE_SHA256SUMS.json":
+            continue
+        digests[rel] = _sha256_file(file_path)
+    return digests
+
+
+def package_distributed_bundle(
+    repo_root: Path,
+    archive_path: Path,
+    *,
+    sample_xml_rel: str = "tests/fixtures/whats_new_sample.xml",
+) -> dict[str, Any]:
+    """Build a deterministic .tar.gz plugin bundle archive with per-file SHA-256 digests."""
+    archive_path = archive_path.resolve()
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        stage_dir = Path(tmp) / "stage"
+        stage_distributed_bundle(repo_root, stage_dir, sample_xml_rel=sample_xml_rel)
+        digests = _bundle_file_digests(stage_dir)
+        manifest_doc = {
+            "schema_version": 1,
+            "file_count": len(digests),
+            "files": digests,
+        }
+        (stage_dir / "BUNDLE_SHA256SUMS.json").write_text(
+            json.dumps(manifest_doc, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+        def _normalize_tarinfo(info: tarfile.TarInfo) -> tarfile.TarInfo:
+            info.uid = 0
+            info.gid = 0
+            info.uname = "root"
+            info.gname = "root"
+            info.mtime = 0
+            return info
+
+        with tarfile.open(archive_path, "w:gz", compresslevel=6) as tf:
+            for item in sorted(p for p in stage_dir.rglob("*") if p.is_file()):
+                rel = item.relative_to(stage_dir).as_posix()
+                tf.add(item, arcname=rel, recursive=False, filter=_normalize_tarinfo)
+
+    return {
+        "archive": str(archive_path),
+        "archive_sha256": _sha256_file(archive_path),
+        "file_count": len(digests),
+    }
+
+
+def extract_and_verify_bundle_archive(
+    archive_path: Path,
+    extract_dir: Path,
+    *,
+    expected_archive_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Safely extract a plugin bundle archive and verify archive and per-file SHA-256 digests."""
+    errors: list[str] = []
+    if not archive_path.is_file():
+        return {"ok": False, "errors": ["missing_bundle_archive"]}
+
+    actual_archive_sha256 = _sha256_file(archive_path)
+    if expected_archive_sha256 and actual_archive_sha256 != expected_archive_sha256:
+        errors.append("archive_sha256_mismatch")
+
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    extract_resolved = extract_dir.resolve()
+
+    with tarfile.open(archive_path, "r:gz") as tf:
+        members = tf.getmembers()
+        for member in members:
+            member_path = Path(member.name)
+            if member_path.is_absolute() or ".." in member_path.parts:
+                errors.append(f"unsafe_archive_path:{member.name}")
+            if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+                errors.append(f"unsafe_archive_member_type:{member.name}")
+            target = (extract_resolved / member.name).resolve()
+            if not target.is_relative_to(extract_resolved):
+                errors.append(f"archive_member_escapes_root:{member.name}")
+        if not errors:
+            tf.extractall(extract_resolved, filter="data")
+
+    if errors:
+        return {"ok": False, "errors": errors, "archive_sha256": actual_archive_sha256}
+
+    sums_path = extract_resolved / "BUNDLE_SHA256SUMS.json"
+    if not sums_path.is_file():
+        return {"ok": False, "errors": ["missing_bundle_sha256sums"], "archive_sha256": actual_archive_sha256}
+
+    recorded = json.loads(sums_path.read_text(encoding="utf-8"))
+    expected_files = recorded.get("files")
+    if not isinstance(expected_files, dict) or not expected_files:
+        return {"ok": False, "errors": ["invalid_bundle_sha256sums"], "archive_sha256": actual_archive_sha256}
+
+    actual_files = _bundle_file_digests(extract_resolved)
+    for rel, expected_digest in expected_files.items():
+        if rel not in actual_files:
+            errors.append(f"missing_extracted_file:{rel}")
+        elif actual_files[rel] != expected_digest:
+            errors.append(f"file_sha256_mismatch:{rel}")
+    for rel in actual_files:
+        if rel not in expected_files:
+            errors.append(f"unexpected_extracted_file:{rel}")
+
+    return {
+        "ok": len(errors) == 0,
+        "errors": errors,
+        "archive_sha256": actual_archive_sha256,
+        "verified_files": len(actual_files),
+    }
+
+
 def verify_distributed_bundle(
     repo_root: Path = REPO_ROOT,
     *,
     sample_xml_rel: str = "tests/fixtures/whats_new_sample.xml",
 ) -> dict[str, Any]:
-    """Stage a clean distributed plugin bundle outside the checkout and verify stdio MCP + CLI parity from an unrelated cwd."""
+    """Package, digest-verify, extract outside the checkout, and verify stdio MCP + CLI parity from an unrelated cwd."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
+        archive_path = tmp_path / "aws-labs-research-plugin.tar.gz"
         bundle_root = tmp_path / "installed-plugin-bundle"
         unrelated_cwd = tmp_path / "unrelated-workdir"
         clean_home = tmp_path / "clean-home"
         unrelated_cwd.mkdir()
         clean_home.mkdir()
 
-        stage_distributed_bundle(repo_root, bundle_root, sample_xml_rel=sample_xml_rel)
+        packaged = package_distributed_bundle(repo_root, archive_path, sample_xml_rel=sample_xml_rel)
+        extracted = extract_and_verify_bundle_archive(
+            archive_path,
+            bundle_root,
+            expected_archive_sha256=packaged["archive_sha256"],
+        )
         assert not (bundle_root / ".git").exists()
 
         manifest_check = verify_manifests(bundle_root)
@@ -427,6 +558,12 @@ def verify_distributed_bundle(
                 "id": 7,
                 "method": "tools/call",
                 "params": {"name": "absent_nonexistent_tool", "arguments": {}},
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {"name": "aws_cfn_schema_lookup", "arguments": {"resource_type": "AWS::S3Vectors::Index"}},
             },
         ]
 
@@ -478,11 +615,13 @@ def verify_distributed_bundle(
         mcp_rss = json.loads(replies[5]["result"]["content"][0]["text"])
         missing_err = json.loads(replies[6]["result"]["content"][0]["text"])
         absent_err = json.loads(replies[7]["result"]["content"][0]["text"])
+        mcp_cfn = json.loads(replies[8]["result"]["content"][0]["text"])
 
         checks = {
+            "archive_digest_verified": extracted["ok"] and extracted["verified_files"] == packaged["file_count"],
             "manifest_passed": manifest_check["passed"],
             "executable_resolved_from_unrelated_cwd": exec_resolution["ok"] and not exec_resolution["cwd_matches_install_root"],
-            "stderr_logged_and_stdout_pure_json": "Starting aws-labs-research-mcp over stdio" in proc.stderr and len(replies) == 7,
+            "stderr_logged_and_stdout_pure_json": "Starting aws-labs-research-mcp over stdio" in proc.stderr and len(replies) == 8,
             "negotiated_mcp_2026_07_28": replies[1]["result"]["protocolVersion"] == "2026-07-28",
             "tool_count_13": len(replies[2]["result"]["tools"]) == 13,
             "boto3_cli_parity": (
@@ -499,11 +638,18 @@ def verify_distributed_bundle(
             ),
             "missing_fixture_local_error": replies[6]["result"]["isError"] is True and "fixture" in missing_err.get("error", "").lower(),
             "absent_tool_local_error": replies[7]["result"]["isError"] is True and "unknown tool" in absent_err.get("error", "").lower(),
+            "child_venv_cfn_schema_lookup": (
+                replies[8]["result"]["isError"] is False
+                and mcp_cfn.get("data", {}).get("typeName") == "AWS::S3Vectors::Index"
+            ),
         }
 
         return {
             "passed": all(checks.values()),
+            "archive_sha256": packaged["archive_sha256"],
+            "verified_files": extracted.get("verified_files", 0),
             "checks": checks,
+            "archive_errors": extracted["errors"],
             "manifest_errors": manifest_check["errors"],
             "resolution_errors": exec_resolution["errors"],
         }
@@ -514,7 +660,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("verify-manifests", help="Validate default plugin, marketplace, MCP, and external policy manifests.")
-    sub.add_parser("verify-bundle", help="Stage a clean out-of-tree plugin bundle and run offline stdio MCP + CLI parity checks.")
+    sub.add_parser("verify-bundle", help="Package, digest-verify, extract out-of-tree, and run offline stdio MCP + CLI parity checks.")
+
+    pkg = sub.add_parser("package-bundle", help="Build a reproducible .tar.gz plugin bundle archive with per-file SHA-256 digests.")
+    pkg.add_argument("--out", required=True, help="Output .tar.gz archive path.")
 
     ext = sub.add_parser("validate-external-profile", help="Evaluate an explicitly selected optional external MCP profile.")
     ext.add_argument("--policy", default=str(REPO_ROOT / "policies" / "mcp_external_profiles.json"))
@@ -532,6 +681,10 @@ def main(argv: list[str] | None = None) -> int:
         result = verify_distributed_bundle(REPO_ROOT)
         print(json.dumps(result, indent=2))
         return 0 if result["passed"] else 1
+    if args.cmd == "package-bundle":
+        result = package_distributed_bundle(REPO_ROOT, Path(args.out))
+        print(json.dumps(result, indent=2))
+        return 0
     if args.cmd == "validate-external-profile":
         policy = json.loads(Path(args.policy).read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as home:

@@ -265,18 +265,45 @@ def test_mcp_protocol_version_negotiation_and_stdout_pollution_isolation(monkeyp
 def test_run_py_handles_absent_executable_and_scrubs_python_environment(monkeypatch, tmp_path):
     monkeypatch.setattr(mcp_server, "REPO_ROOT", tmp_path)
     (tmp_path / "probe.py").write_text(
-        "import json, os; print(json.dumps({"
+        "import json, os, sys; print(json.dumps({"
         "'nousersite': os.getenv('PYTHONNOUSERSITE'), "
         "'pip_no_index': os.getenv('PIP_NO_INDEX'), "
         "'imds': os.getenv('AWS_EC2_METADATA_DISABLED'), "
-        "'proxy': os.getenv('HTTPS_PROXY')}))"
+        "'proxy': os.getenv('HTTPS_PROXY'), "
+        "'exe': sys.executable}))",
+        encoding="utf-8",
     )
     ok = mcp_server._run_py("probe.py", [])
-    assert ok["data"] == {"nousersite": "1", "pip_no_index": "1", "imds": "true", "proxy": ""}
+    assert ok["data"]["nousersite"] == "1"
+    assert ok["data"]["pip_no_index"] == "1"
+    assert ok["data"]["imds"] == "true"
+    assert ok["data"]["proxy"] == ""
+    assert ok["data"]["exe"] == sys.executable
+
+    non_exec = tmp_path / "not-executable"
+    non_exec.write_text("#!/bin/sh\n", encoding="utf-8")
+    non_exec.chmod(0o644)
+    monkeypatch.setattr(mcp_server.sys, "executable", str(non_exec))
+    assert mcp_server._run_py("probe.py", []) == {"error": "Local tool unavailable"}
 
     monkeypatch.setattr(mcp_server.sys, "executable", str(tmp_path / "missing-python-bin"))
     absent = mcp_server._run_py("probe.py", [])
     assert absent == {"error": "Local tool unavailable"}
+
+
+def test_aws_docs_search_keeps_mcp_json_recommendation_local_only():
+    proc = subprocess.run(
+        [sys.executable, "-I", str(REPO_ROOT / "tools" / "aws_docs.py"), "docs-search", "mcp"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout)
+    rec = payload["mcp_recommendation"]
+    assert "local-only" in rec
+    assert "policies/mcp_external_profiles.json" in rec
+    assert "https://knowledge-mcp.global.api.aws) in .mcp.json" not in rec
 
 
 def test_distributed_bundle_verification_offline_out_of_tree(monkeypatch):
@@ -285,9 +312,59 @@ def test_distributed_bundle_verification_offline_out_of_tree(monkeypatch):
     report = verifier.verify_distributed_bundle(REPO_ROOT)
     assert report["passed"] is True, report
     assert all(report["checks"].values()), report["checks"]
+    assert len(report["archive_sha256"]) == 64
+    assert report["verified_files"] > 20
 
 
-def test_plugin_verify_cli_entrypoints_offline():
+def test_bundle_archive_rejects_digest_mismatch_tampering_and_unsafe_members(tmp_path):
+    import io
+    import tarfile
+
+    archive_path = tmp_path / "plugin.tar.gz"
+    pkg = verifier.package_distributed_bundle(REPO_ROOT, archive_path)
+
+    bad_digest = verifier.extract_and_verify_bundle_archive(
+        archive_path,
+        tmp_path / "bad-digest-out",
+        expected_archive_sha256="0" * 64,
+    )
+    assert bad_digest["ok"] is False
+    assert "archive_sha256_mismatch" in bad_digest["errors"]
+
+    traversal_archive = tmp_path / "traversal.tar.gz"
+    with tarfile.open(traversal_archive, "w:gz") as tf:
+        info = tarfile.TarInfo("../escape.txt")
+        data = b"nope"
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    bad_tar = verifier.extract_and_verify_bundle_archive(traversal_archive, tmp_path / "traversal-out")
+    assert bad_tar["ok"] is False
+    assert any(err.startswith("unsafe_archive_path:") for err in bad_tar["errors"])
+
+    tampered_archive = tmp_path / "tampered.tar.gz"
+    with tarfile.open(tampered_archive, "w:gz") as tf:
+        sums = json.dumps({"schema_version": 1, "file_count": 1, "files": {".mcp.json": "f" * 64}}).encode("utf-8")
+        s_info = tarfile.TarInfo("BUNDLE_SHA256SUMS.json")
+        s_info.size = len(sums)
+        tf.addfile(s_info, io.BytesIO(sums))
+        body = b'{"mcpServers":{}}'
+        b_info = tarfile.TarInfo(".mcp.json")
+        b_info.size = len(body)
+        tf.addfile(b_info, io.BytesIO(body))
+    tampered = verifier.extract_and_verify_bundle_archive(tampered_archive, tmp_path / "tampered-out")
+    assert tampered["ok"] is False
+    assert "file_sha256_mismatch:.mcp.json" in tampered["errors"]
+
+    good = verifier.extract_and_verify_bundle_archive(
+        archive_path,
+        tmp_path / "good-out",
+        expected_archive_sha256=pkg["archive_sha256"],
+    )
+    assert good["ok"] is True
+    assert good["verified_files"] == pkg["file_count"]
+
+
+def test_plugin_verify_cli_entrypoints_offline(tmp_path):
     manifest_proc = subprocess.run(
         [sys.executable, "-I", str(REPO_ROOT / "tools" / "plugin_verify.py"), "verify-manifests"],
         cwd=REPO_ROOT,
@@ -296,6 +373,18 @@ def test_plugin_verify_cli_entrypoints_offline():
         check=True,
     )
     assert json.loads(manifest_proc.stdout)["passed"] is True
+
+    archive_out = tmp_path / "cli-bundle.tar.gz"
+    package_proc = subprocess.run(
+        [sys.executable, "-I", str(REPO_ROOT / "tools" / "plugin_verify.py"), "package-bundle", "--out", str(archive_out)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pkg_json = json.loads(package_proc.stdout)
+    assert archive_out.is_file()
+    assert len(pkg_json["archive_sha256"]) == 64
 
     refused_proc = subprocess.run(
         [

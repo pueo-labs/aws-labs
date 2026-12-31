@@ -221,8 +221,10 @@ def _run_py(script_rel: str, args: list[str]) -> dict[str, Any]:
     script = (REPO_ROOT / script_rel).resolve()
     if not script.is_relative_to(REPO_ROOT) or not script.is_file():
         return {"error": "Local tool unavailable"}
-    python_exe = Path(sys.executable).resolve() if sys.executable else Path()
-    if not sys.executable or not python_exe.is_file():
+    # Preserve the unresolved sys.executable path so PEP 405 virtual environments
+    # keep pyvenv.cfg site-packages visible when spawning isolated (-I) child tools.
+    python_exe = Path(sys.executable) if sys.executable else Path()
+    if not sys.executable or not python_exe.is_file() or not os.access(python_exe, os.X_OK):
         return {"error": "Local tool unavailable"}
     with tempfile.TemporaryDirectory() as home:
         env = _child_env(home)
