@@ -241,7 +241,11 @@ def cmd_docs_search(args: argparse.Namespace) -> int:
                 "query": q,
                 "topic": topic or "all",
                 "count": len(matches),
-                "mcp_recommendation": "For full live AWS doc search, also connect aws-knowledge-mcp-server (https://knowledge-mcp.global.api.aws) in .mcp.json.",
+                "mcp_recommendation": (
+                    "Keep .mcp.json local-only (aws-labs-local); for optional live AWS doc search, "
+                    "configure aws-knowledge-mcp in a separate explicitly approved external profile "
+                    "per policies/mcp_external_profiles.json."
+                ),
                 "docs": matches,
                 **({"live_excerpt": fetched_excerpt} if fetched_excerpt else {}),
             },
